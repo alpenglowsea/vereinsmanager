@@ -299,6 +299,24 @@ class CustomCategoryService {
   // Löschen (nur eigene, und nur, solange keine Buchung sie verwendet)
   // ---------------------------------------------------------------------------
 
+  /**
+   * Art eines eigenen Nummernkreises ändern (Einnahmen ↔ Ausgaben; Entscheidung Johannes, 8.12.2026: die Art gehört zum
+   * Nummernkreis). Mitgelieferte Nummernkreise behalten ihre Art. Buchungen bleiben unverändert; die Auswertungen
+   * rechnen sie danach nach der neuen Art (siehe Minderung in `kontoArt`).
+   */
+  async nummernkreisArtAendern(code: string, type: 'income' | 'expense'): Promise<void> {
+    const wirksam = SKR42_STRUCTURE.find(m => m.code === code);
+    const key = wirksam ? schluessel(wirksam) : code;
+    if (!wirksam?.isCustom || !this.eigene.customMainCategories.some(m => m.code === key)) {
+      throw new Error('Nur bei selbst angelegten Nummernkreisen lässt sich die Art ändern.');
+    }
+    this.eigene = {
+      ...this.eigene,
+      customMainCategories: this.eigene.customMainCategories.map(m => (m.code === key ? { ...m, type } : m)),
+    };
+    await this.sichern();
+  }
+
   private async verwendungen(code: string): Promise<number> {
     return this.speicher ? kontoVerwendungen(await this.speicher.buchungen(), code) : 0;
   }

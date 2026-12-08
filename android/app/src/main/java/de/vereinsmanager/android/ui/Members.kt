@@ -131,9 +131,32 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
     var exportOpen by remember { mutableStateOf(false) }
 
     val stats = remember(model.members, model.departments) { MemberList.stats(model.members, model.departments) }
-    val shown = remember(model.members, filter, sortKey, ascending) {
+    val vorgefiltert = remember(model.members, filter, sortKey, ascending) {
         MemberList.sort(MemberList.filter(model.members, filter), sortKey, ascending)
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember(model.arten) {
+        listOf<de.vereinsmanager.core.filter.Feld<Member>>(
+            de.vereinsmanager.core.filter.Feld.text("nummer", "Mitglieds-Nr.") { it.number },
+            de.vereinsmanager.core.filter.Feld.text("name", "Name") { "${it.lastName}, ${it.firstName}" },
+            de.vereinsmanager.core.filter.Feld.text("status", "Status") { MemberLabels.STATUS[it.status] ?: it.status },
+            de.vereinsmanager.core.filter.Feld.text("sparte", "Sparte") { it.department },
+            de.vereinsmanager.core.filter.Feld.text("typ", "Mitgliedstyp") { Mitgliedsarten.name(model.arten, it.type) },
+            de.vereinsmanager.core.filter.Feld.datum("eintritt", "Eintritt") { it.entryDate },
+            de.vereinsmanager.core.filter.Feld.datum("austritt", "Austritt") { it.exitDate },
+            de.vereinsmanager.core.filter.Feld.datum("geburt", "Geburtsdatum") { it.birthDate },
+            de.vereinsmanager.core.filter.Feld.text("ort", "Wohnort") { "${it.zip} ${it.city}".trim() },
+            de.vereinsmanager.core.filter.Feld.zahl("beitrag", "Beitrag (€)") { it.fee },
+            de.vereinsmanager.core.filter.Feld.text("zahlweise", "Zahlweise") { MemberLabels.FEE_PERIOD[it.feePeriod] ?: it.feePeriod },
+            de.vereinsmanager.core.filter.Feld.text("zahlart", "Zahlart") { MemberLabels.PAYMENT[it.paymentMethod] ?: it.paymentMethod },
+            de.vereinsmanager.core.filter.Feld.text("geschlecht", "Geschlecht") { MemberLabels.GENDER[it.gender] ?: it.gender },
+            de.vereinsmanager.core.filter.Feld.text("telefon", "Telefon") { it.phone },
+            de.vereinsmanager.core.filter.Feld.text("email", "E-Mail") { it.email },
+            de.vereinsmanager.core.filter.Feld.text("notizen", "Notizen") { it.notes },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "mitglieder", vorgefiltert, spaltenFelder)
+    val shown = spaltenfilter.zeilen
     val exporter = rememberExporter(model) { info = it }
     val heute = LocalDate.now().toString()
     val deptOptions = remember(model.departments) { model.departments.associateWith { it } }
@@ -176,6 +199,7 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterZuruecksetzen(model, "mitglieder")
+                    SpaltenfilterKnopf(spaltenfilter)
                     FilterMenu("Status", MemberLabels.STATUS, filter.status) { filter = filter.copy(status = it) }
                     FilterMenu("Sparte", deptOptions, filter.department) { filter = filter.copy(department = it) }
                     FilterMenu("Typ", Mitgliedsarten.filter(model.arten, model.members), filter.type) { filter = filter.copy(type = it) }

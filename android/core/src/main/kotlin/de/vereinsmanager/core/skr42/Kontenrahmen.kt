@@ -540,6 +540,22 @@ object Kontenrahmen {
         nummer: String? = null,
     ): Geaendert = aendern(store, false, code, nummer, name, null, ausgeblendet, now)
 
+    /**
+     * Art eines eigenen Nummernkreises ändern ("income" ↔ "expense"; Entscheidung Johannes, 8.12.2026: die Art gehört
+     * zum Nummernkreis). Mitgelieferte behalten ihre Art. Buchungen bleiben; die Auswertungen rechnen sie danach nach der
+     * neuen Art (Minderung, [kontoArt]).
+     */
+    fun eigenenNummernkreisArtAendern(store: DocumentStore, code: String, type: String, now: ZonedDateTime = ZonedDateTime.now()) = store.transaction {
+        require(type == "income" || type == "expense") { "Unbekannte Art $type." }
+        val heute = wirksam(store).firstOrNull { it.code == code }
+        val key = heute?.let(::schluessel) ?: code
+        val e = eigene(store)
+        if (heute == null || !heute.isCustom || e.nummernkreise.none { it.code == key }) {
+            throw IllegalArgumentException("Nur bei selbst angelegten Nummernkreisen lässt sich die Art ändern.")
+        }
+        schreiben(store, e.copy(nummernkreise = e.nummernkreise.map { if (it.code == key) it.copy(type = type) else it }), anpassungen(store), now)
+    }
+
     /** Eigenes Konto löschen (heutige Nummer); nur, wenn keine Buchung es verwendet (sonst ausblenden). */
     fun eigenesKontoLoeschen(store: DocumentStore, code: String, now: ZonedDateTime = ZonedDateTime.now()) = store.transaction {
         val n = kontoVerwendungen(store.all("transactions"), code)
@@ -588,5 +604,22 @@ object Kontenrahmen {
         val nr = vorne(konto)
         if (nr.isNotEmpty()) struktur.firstOrNull { m -> m.subCategories.any { it.code == nr } }?.let { return it.type }
         return null
+    }
+
+    /**
+     * Hinweis im Buchungsformular, wenn Buchungsart und Konto gegeneinander laufen (Entscheidung Johannes, 8.12.2026,
+     * „Vorschlag A“): Die Buchung mindert dann in EÜR und Auswertung die andere Seite. Gewollt bei Rücklastschrift und
+     * Erstattung, sonst eine Fehlbuchung. Sonst null. Wie `minderungsHinweis` am Desktop.
+     */
+    fun minderungsHinweis(buchungsart: String, nummernkreis: String, konto: String, struktur: List<Skr42Main>): String? {
+        if (buchungsart != "income" && buchungsart != "expense") return null
+        val art = kontoArt(nummernkreis, konto, struktur) ?: return null
+        if (art == buchungsart) return null
+        return if (buchungsart == "income")
+            "Einnahme auf einem Ausgabenkonto: Sie mindert in EÜR und Auswertung die Ausgaben (Erstattung). " +
+                "Ist es eine eigene Einnahme, bitte ein Einnahmekonto wählen."
+        else
+            "Ausgabe auf einem Einnahmekonto: Sie mindert in EÜR und Auswertung die Einnahmen (z. B. Rücklastschrift). " +
+                "Ist es eine eigene Ausgabe, bitte ein Ausgabenkonto wählen."
     }
 }

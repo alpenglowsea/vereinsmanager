@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Eye, EyeOff, Hash, Pencil, Plus, RotateCcw, Search, Trash2, Check, X } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ChevronDown, ChevronRight, Eye, EyeOff, Hash, Pencil, Plus, RotateCcw, Search, Trash2, Check, X } from 'lucide-react';
 import type { Skr42MainCategory, Skr42SubCategory } from '../types';
 import { useSkr42 } from '../hooks/useSkr42';
 import { customCategoryService } from '../services/customCategoryService';
@@ -120,6 +120,24 @@ export const KontenrahmenKarte: React.FC = () => {
 
   const uebernehmen = (b: NonNullable<Bearbeitung>) =>
     b.feld === 'name' ? umbenennen(b.art, b.code, b.text) : umnummerieren(b.art, b.code, b.text);
+
+  /** Art eines eigenen Nummernkreises umstellen (Einnahmen ↔ Ausgaben), mit Rückfrage. */
+  const artUmstellen = async (code: string, bisher: 'income' | 'expense') => {
+    const neu = bisher === 'income' ? 'expense' : 'income';
+    const n = await customCategoryService.zaehleBuchungen('nummernkreis', code);
+    const text =
+      `Der Nummernkreis ${code} wird ${neu === 'income' ? 'ein Einnahmen' : 'ein Ausgaben'}-Nummernkreis, mit allen seinen Konten.` +
+      (n
+        ? ` ${n} ${n === 1 ? 'Buchung bleibt' : 'Buchungen bleiben'} unverändert, zählen in EÜR und Auswertung aber danach: ` +
+          `${neu === 'income' ? 'Einnahmen als Einnahmen, Ausgaben mindern die Einnahmen' : 'Ausgaben als Ausgaben, Einnahmen mindern die Ausgaben'}.`
+        : '') +
+      ' Fortfahren?';
+    if (!(await bestaetige(text))) return;
+    await ausfuehren(async () => {
+      await customCategoryService.nummernkreisArtAendern(code, neu);
+      return `Nummernkreis ${code}: jetzt ${neu === 'income' ? 'Einnahmen' : 'Ausgaben'}.`;
+    });
+  };
 
   /** Zurück auf das Original: Nummer, Bezeichnung und Steuersatz, soweit angepasst. Ausgeblendet bleibt, wie es ist. */
   const zuruecksetzen = async (art: Art, code: string, aenderung: KontoAnpassung) => {
@@ -307,6 +325,18 @@ export const KontenrahmenKarte: React.FC = () => {
                   <button type="button" className={knopf} title="Konto in diesem Nummernkreis anlegen" aria-label={`Konto in ${m.code} anlegen`} onClick={() => setAnlegen({ modus: 'sub', kreis: m.code })}>
                     <Plus className="w-4 h-4" />
                   </button>
+                  {m.isCustom && (
+                    <button
+                      type="button"
+                      className={knopf}
+                      disabled={beschaeftigt}
+                      title={`Art ändern: zu ${m.type === 'income' ? 'Ausgaben' : 'Einnahmen'}`}
+                      aria-label={`Art von ${m.code} zu ${m.type === 'income' ? 'Ausgaben' : 'Einnahmen'} ändern`}
+                      onClick={() => void artUmstellen(m.code, m.type)}
+                    >
+                      <ArrowLeftRight className="w-4 h-4" />
+                    </button>
+                  )}
                   <button type="button" className={knopf} title="Nummer ändern (die Konten ziehen mit)" aria-label={`Nummer von ${m.code} ändern`} onClick={() => setBearbeitung({ art: 'nummernkreis', code: m.code, feld: 'nummer', text: m.code })}>
                     <Hash className="w-4 h-4" />
                   </button>

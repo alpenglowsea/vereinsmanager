@@ -100,9 +100,22 @@ fun MemberAnalyticsScreen(model: AppModel, modifier: Modifier = Modifier) {
     val ab = remember(members, jahr, abteilung) { MemberAnalytics.austritte(members, jahrWert, abt, zone).size }
     val monate = remember(members, jahr, abteilung) { MemberAnalytics.monate(members, jahrWert, abt, zone) }
     val mehrjahr = remember(members, jahr, abteilung) { MemberAnalytics.mehrjahr(members, jahre, abt, zone) }
-    val ereignisse = remember(members, jahr, abteilung, tab, suche) {
+    val vorgefiltert = remember(members, jahr, abteilung, tab, suche) {
         MemberAnalytics.suchen(MemberAnalytics.ereignisse(members, jahrWert, abt, zone), suche, when (tab) { 1 -> Art.EINTRITT; 2 -> Art.AUSTRITT; else -> null })
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember {
+        listOf<de.vereinsmanager.core.filter.Feld<MemberAnalytics.Ereignis>>(
+            de.vereinsmanager.core.filter.Feld.text("ereignis", "Ereignis") { if (it.art == Art.EINTRITT) "Eintritt" else "Austritt" },
+            de.vereinsmanager.core.filter.Feld.datum("datum", "Datum") { it.datum },
+            de.vereinsmanager.core.filter.Feld.text("mitglied", "Mitglied") { "${it.member.firstName} ${it.member.lastName}" },
+            de.vereinsmanager.core.filter.Feld.text("nummer", "Mitglieds-Nr.") { it.member.number },
+            de.vereinsmanager.core.filter.Feld.text("sparte", "Sparte") { it.member.department.ifEmpty { "Ohne Sparte" } },
+            de.vereinsmanager.core.filter.Feld.text("status", "Status") { de.vereinsmanager.core.members.MemberLabels.STATUS[it.member.status] ?: it.member.status },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "mitgliederstatistik", vorgefiltert, spaltenFelder)
+    val ereignisse = spaltenfilter.zeilen
     val abteilungen = remember(members, model.departments) {
         (model.departments + members.map { it.department }).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             .sortedWith(compareBy(java.text.Collator.getInstance(Locale.GERMANY)) { it })
@@ -195,7 +208,10 @@ fun MemberAnalyticsScreen(model: AppModel, modifier: Modifier = Modifier) {
                 TabChip("Austritte", tab == 2) { tab = 2; limit = 5 }
             }
             OutlinedTextField(suche, { suche = it; limit = 5 }, label = { Text("Suchen (Name, Nr., Sparte)") }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-            FilterZuruecksetzen(model, "mitgliederstatistik", Modifier.padding(top = 4.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterZuruecksetzen(model, "mitgliederstatistik")
+                SpaltenfilterKnopf(spaltenfilter)
+            }
             if (ereignisse.isEmpty()) Text("Keine Ereignisse.", Modifier.padding(top = 8.dp))
             ereignisse.take(limit).forEach { e ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {

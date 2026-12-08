@@ -82,7 +82,21 @@ fun SitzungenScreen(model: AppModel, onOpen: (String) -> Unit, onNeu: () -> Unit
     var kennz by remember { mutableStateOf<String?>(null) }
     val st = remember(model.sitzungen) { Sitzungen.statistik(model.sitzungen) }
     val liste = remember(model.sitzungen, suche, art, status) { Sitzungen.filtern(model.sitzungen, suche, art, status) }
-    val buch = remember(model.sitzungen, suche, kennz) { Sitzungen.beschlussbuch(model.sitzungen, kennz, suche) }
+    val vorgefiltert = remember(model.sitzungen, suche, kennz) { Sitzungen.beschlussbuch(model.sitzungen, kennz, suche) }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember {
+        listOf<de.vereinsmanager.core.filter.Feld<Sitzungen.BuchEintrag>>(
+            de.vereinsmanager.core.filter.Feld.datum("datum", "Datum") { it.sitzung.datum },
+            de.vereinsmanager.core.filter.Feld.text("sitzung", "Sitzung") { it.sitzung.titel },
+            de.vereinsmanager.core.filter.Feld.text("top", "TOP") { it.top.nummer },
+            de.vereinsmanager.core.filter.Feld.text("titel", "Beschluss") { it.beschluss.titel },
+            de.vereinsmanager.core.filter.Feld.text("ergebnis", "Ergebnis") { Sitzungen.ERGEBNISSE[it.beschluss.ergebnis] ?: it.beschluss.ergebnis },
+            de.vereinsmanager.core.filter.Feld.texte("relevanz", "Relevanz") { e -> listOfNotNull("Steuerlich".takeIf { e.beschluss.steuer }, "Registergericht".takeIf { e.beschluss.register }) },
+            de.vereinsmanager.core.filter.Feld.text("verantwortlich", "Verantwortlich") { it.beschluss.verantwortlich },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "sitzungen", vorgefiltert, spaltenFelder)
+    val buch = spaltenfilter.zeilen
     val sc = MaterialTheme.colorScheme
     val lazy = rememberLazyListState()
     val kopf = rememberKopfZustand(lazy)
@@ -113,6 +127,7 @@ fun SitzungenScreen(model: AppModel, onOpen: (String) -> Unit, onNeu: () -> Unit
             SuchFeld(suche, { suche = it }, if (tab == 0) "Sitzung suchen …" else "Beschluss suchen …", Modifier.padding(top = 10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterZuruecksetzen(model, "sitzungen")
+                if (tab == 1) SpaltenfilterKnopf(spaltenfilter)
                 if (tab == 0) {
                     FilterMenu("Art", Sitzungen.ARTEN, art) { art = it }
                     FilterMenu("Status", Sitzungen.STATUS, status) { status = it }

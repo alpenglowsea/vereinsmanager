@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -293,6 +294,12 @@ internal fun Zuordnung(
     Auswahl("Sparte", sparten, sparte, onChange = onSparte)
     Auswahl("Nummernkreis (SKR 42)", kreise, haupt?.id ?: nummernkreis) { k -> skr.firstOrNull { it.id == k }?.let(onNummernkreis) }
     Auswahl("Konto (SKR 42)", kontoMap, konto) { k -> subs.firstOrNull { it.label == k }?.let(onKonto) }
+    // Buchungsart und Konto laufen gegeneinander? (Minderung, Hinweis „Vorschlag A“ vom 8.12.2026)
+    de.vereinsmanager.core.skr42.Kontenrahmen.minderungsHinweis(art, nummernkreis, konto, skr)?.let { hinweis ->
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(hinweis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(8.dp))
+        }
+    }
     if (onNeuesKonto != null) TextButton(onClick = onNeuesKonto) { Text("+ Neues Konto anlegen") }
     Text("Umsatzsteuer", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

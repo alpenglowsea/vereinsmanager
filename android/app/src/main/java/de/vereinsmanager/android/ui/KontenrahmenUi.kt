@@ -240,12 +240,30 @@ private fun NummerDialog(model: AppModel, konto: Boolean, code: String, was: Str
 private fun KreisAktionen(model: AppModel, m: Skr42Main, onNeuesKonto: () -> Unit, onFertig: (String?) -> Unit) {
     var umbenennen by remember { mutableStateOf(false) }
     var nummer by remember { mutableStateOf(false) }
+    var loeschen by remember { mutableStateOf(false) }
+    var artWechsel by remember { mutableStateOf(false) }
+    var fehler by remember { mutableStateOf<String?>(null) }
     if (nummer) {
         NummerDialog(model, konto = false, code = m.code, was = "Nummernkreis ${m.code}", onAbbrechen = { nummer = false }, onFertig = onFertig)
         return
     }
-    var loeschen by remember { mutableStateOf(false) }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    val neueArt = if (m.type == "income") "expense" else "income"
+    if (artWechsel) {
+        val n = model.kontoBuchungen(m.code, nummernkreis = true)
+        Bestaetigen(
+            "Art ändern?",
+            "Der Nummernkreis ${m.code} wird ein ${if (neueArt == "income") "Einnahmen" else "Ausgaben"}-Nummernkreis, mit allen seinen Konten." +
+                (if (n > 0) " $n ${if (n == 1) "Buchung bleibt" else "Buchungen bleiben"} unverändert, zählen in EÜR und Auswertung aber danach: " +
+                    (if (neueArt == "income") "Einnahmen als Einnahmen, Ausgaben mindern die Einnahmen." else "Ausgaben als Ausgaben, Einnahmen mindern die Ausgaben.")
+                else ""),
+            "Umstellen", fehler, { artWechsel = false; fehler = null },
+        ) {
+            model.nummernkreisArtAendern(m.code, neueArt) { e ->
+                if (e != null) fehler = e else onFertig("Nummernkreis ${m.code}: jetzt ${if (neueArt == "income") "Einnahmen" else "Ausgaben"}.")
+            }
+        }
+        return
+    }
     if (umbenennen) {
         UmbenennenDialog(model, "Nummernkreis ${m.code}", m.name, model.kontoBuchungen(m.code, nummernkreis = true), fehler,
             onAbbrechen = { umbenennen = false; fehler = null },
@@ -265,6 +283,9 @@ private fun KreisAktionen(model: AppModel, m: Skr42Main, onNeuesKonto: () -> Uni
         Button(onClick = onNeuesKonto, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Konto in diesem Nummernkreis anlegen") }
         OutlinedButton(onClick = { nummer = true }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Nummer ändern") }
         OutlinedButton(onClick = { umbenennen = true }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Bezeichnung ändern") }
+        if (m.isCustom) OutlinedButton(onClick = { artWechsel = true }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Art ändern: zu ${if (neueArt == "income") "Einnahmen" else "Ausgaben"}")
+        }
         if (m.originalName != null || m.originalCode != null) {
             // zurück auf Nummer und Bezeichnung des Originals; bei der Nummer ziehen die Konten wieder mit
             OutlinedButton(onClick = {
@@ -394,13 +415,30 @@ internal fun NummernkreisAnlegenDialog(model: AppModel, typVorgabe: String = "in
 @Composable
 internal fun KontoAnlegenDialog(model: AppModel, kreisVorgabe: String, onFertig: (Skr42Sub?, String?) -> Unit) {
     var kreis by remember { mutableStateOf(kreisVorgabe.ifEmpty { model.kontenrahmen.firstOrNull()?.code.orEmpty() }) }
+    // Art zuerst (Entscheidung Johannes, 8.12.2026: die Art gehört zum Nummernkreis); die Liste zeigt nur Kreise dieser Art.
     val typ = model.kontenrahmen.firstOrNull { it.code == kreis }?.type ?: "income"
     var nummer by remember { mutableStateOf(Kontenrahmen.vorschlagNummer(model.kontenrahmen, typ, kreis)) }
     var name by remember { mutableStateOf("") }
     var ust by remember { mutableStateOf(0) }
     var fehler by remember { mutableStateOf<String?>(null) }
-    val kreise = remember(model.kontenrahmen) { model.kontenrahmen.associate { it.code to "${it.code} - ${it.name}" } }
+    val kreise = remember(model.kontenrahmen, typ) {
+        model.kontenrahmen.filter { it.type == typ && (!it.ausgeblendet || it.code == kreis) }.associate { it.code to "${it.code} - ${it.name}" }
+    }
     Aktionsdialog(titel = "Neues Konto", onDismiss = { onFertig(null, null) }, inhalt = {
+        Text("Kontoart", style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("income" to "Einnahmen", "expense" to "Ausgaben").forEach { (t, l) ->
+                FilterChip(typ == t, {
+                    if (typ != t) model.kontenrahmen.firstOrNull { it.type == t && !it.ausgeblendet }?.let { k ->
+                        kreis = k.code; nummer = Kontenrahmen.vorschlagNummer(model.kontenrahmen, t, k.code)
+                    }
+                }, { Text(l) })
+            }
+        }
+        Text(
+            "Die Art gilt für den ganzen Nummernkreis. Für die andere Art einen passenden Nummernkreis wählen oder einen neuen anlegen.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         Auswahl("Nummernkreis", kreise, kreis) { k -> kreis = k; nummer = Kontenrahmen.vorschlagNummer(model.kontenrahmen, typ, k) }
         Feld("Nummer", nummer, { nummer = it }, keyboard = KeyboardType.Number)
         Feld("Bezeichnung", name, { name = it })

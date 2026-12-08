@@ -137,9 +137,30 @@ fun BuchungenScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit
     val liquiditaet = remember(staende) { Finance.gesamtLiquiditaet(staende) }
     val jahre = remember(buchungen) { Finance.jahre(buchungen) }
     val kontoName = remember(konten) { konten.associate { it.id to it.name } }
-    val shown = remember(buchungen, filter, sortierung, aufsteigend, konten) {
+    val vorgefiltert = remember(buchungen, filter, sortierung, aufsteigend, konten) {
         Finance.sortieren(Finance.filtern(buchungen, filter), sortierung, aufsteigend, konten)
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember(kontoName) {
+        listOf<de.vereinsmanager.core.filter.Feld<Buchung>>(
+            de.vereinsmanager.core.filter.Feld.datum("datum", "Datum") { it.datum },
+            de.vereinsmanager.core.filter.Feld.text("beleg", "Beleg-Nr.") { it.belegNummer },
+            de.vereinsmanager.core.filter.Feld.text("partner", "Zahlungspartner") { it.partner },
+            de.vereinsmanager.core.filter.Feld.text("text", "Buchungstext") { it.text },
+            de.vereinsmanager.core.filter.Feld.text("art", "Buchungsart") { FinanceLabels.KIND[it.art] ?: it.art },
+            de.vereinsmanager.core.filter.Feld.zahl("betrag", "Betrag (€, Ausgaben negativ)") { it.betrag },
+            de.vereinsmanager.core.filter.Feld.text("bankkonto", "Bankkonto / Kasse") { kontoName[it.kontoId] ?: it.kontoId },
+            de.vereinsmanager.core.filter.Feld.texte("sphaere", "Steuer-Sphäre") { b -> jeTeil(b) { s, _ -> FinanceLabels.SPHERE[s] ?: s } },
+            de.vereinsmanager.core.filter.Feld.texte("nummernkreis", "Nummernkreis") { b -> if (b.teile.isEmpty()) listOf(b.nummernkreis) else b.teile.map { t -> t.nummernkreis.ifEmpty { b.nummernkreis } } },
+            de.vereinsmanager.core.filter.Feld.texte("konto", "Konto") { b -> if (b.teile.isEmpty()) listOf(b.konto.ifEmpty { b.kategorie }) else b.teile.map { t -> t.konto.ifEmpty { t.kategorie } } },
+            de.vereinsmanager.core.filter.Feld.texte("sparte", "Sparte") { b -> if (b.teile.isEmpty()) listOf(b.sparte.ifEmpty { "Gesamtverein" }) else b.teile.map { t -> t.sparte.ifEmpty { "Gesamtverein" } } },
+            de.vereinsmanager.core.filter.Feld.texte("ust", "Steuersatz") { b -> if (b.teile.isEmpty()) listOf("${b.ust} %") else b.teile.map { t -> "${t.ust} %" } },
+            de.vereinsmanager.core.filter.Feld.text("belegda", "Beleg") { if (it.beleg != null) "mit Beleg" else "ohne Beleg" },
+            de.vereinsmanager.core.filter.Feld.text("notiz", "Notizen") { it.notiz },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "buchungen", vorgefiltert, spaltenFelder)
+    val shown = spaltenfilter.zeilen
     val summen = remember(shown) { Finance.summen(shown) }
 
     val liste = rememberLazyListState()
@@ -215,6 +236,7 @@ fun BuchungenScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit
             )
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterZuruecksetzen(model, "buchungen")
+                SpaltenfilterKnopf(spaltenfilter)
                 FilterMenu("Jahr", jahre.associateWith { it }, filter.jahr) { filter = filter.copy(jahr = it) }
                 FilterMenu("Art", FinanceLabels.KIND, filter.art) { filter = filter.copy(art = it) }
                 FilterMenu("Konto", kontoName, filter.kontoId) { filter = filter.copy(kontoId = it) }
@@ -500,3 +522,7 @@ fun BuchungDetailScreen(
         )
     }
 }
+
+/** Für den Spaltenfilter: Sphäre je Teil einer aufgeteilten Buchung, sonst die der Buchung. */
+private fun jeTeil(b: Buchung, f: (String, Int) -> String): List<String> =
+    if (b.teile.isEmpty()) listOf(f(b.sphaere, 0)) else b.teile.mapIndexed { i, t -> f(t.sphaere.ifEmpty { b.sphaere }, i) }

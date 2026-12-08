@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -97,7 +99,7 @@ private fun NeuerLauf(model: AppModel, onEinstellungen: () -> Unit) {
     val summe = aktive.fold(BigDecimal.ZERO) { s, i -> s + i.amount }
     val ungueltig = posten.count { !it.isValid }
     val sparten = remember(posten) { posten.mapNotNull { it.department?.takeIf { d -> d.isNotEmpty() } }.distinct().sorted().associateWith { it } }
-    val sichtbar = remember(posten, suche, gueltigFilter, sparte) {
+    val vorgefiltert = remember(posten, suche, gueltigFilter, sparte) {
         val q = suche.trim().lowercase()
         posten.filter { i ->
             (q.isEmpty() || i.memberName.lowercase().contains(q) || i.memberNumber.lowercase().contains(q) || i.accountHolder.lowercase().contains(q)) &&
@@ -105,6 +107,21 @@ private fun NeuerLauf(model: AppModel, onEinstellungen: () -> Unit) {
                 (sparte == null || i.department == sparte)
         }
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember {
+        listOf<de.vereinsmanager.core.filter.Feld<SepaItem>>(
+            de.vereinsmanager.core.filter.Feld.text("mitglied", "Mitglied") { it.memberName },
+            de.vereinsmanager.core.filter.Feld.text("inhaber", "Kontoinhaber") { it.accountHolder },
+            de.vereinsmanager.core.filter.Feld.text("sparte", "Sparte") { it.department },
+            de.vereinsmanager.core.filter.Feld.text("zahlweise", "Zahlungsweise") { it.feePeriod?.let { p -> de.vereinsmanager.core.members.MemberLabels.FEE_PERIOD[p] ?: p } },
+            de.vereinsmanager.core.filter.Feld.text("iban", "IBAN") { it.iban },
+            de.vereinsmanager.core.filter.Feld.text("mandat", "Mandatsreferenz") { it.mandateReference },
+            de.vereinsmanager.core.filter.Feld.zahl("betrag", "Betrag (€)") { it.amount },
+            de.vereinsmanager.core.filter.Feld.text("status", "Status") { if (it.isValid) "gültig" else "ungültig" },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "sepa", vorgefiltert, spaltenFelder)
+    val sichtbar = spaltenfilter.zeilen
     val exporter = rememberExporter(model) { info = it }
     val g = model.glaeubiger
     val kannErzeugen = !model.busy && g != null && aktive.isNotEmpty()
@@ -158,9 +175,10 @@ private fun NeuerLauf(model: AppModel, onEinstellungen: () -> Unit) {
                 Text("Posten", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 SuchFeld(suche, { suche = it }, "Mitglied suchen …", Modifier.padding(top = 8.dp))
                 FilterZuruecksetzen(model, "sepa", Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterMenu("Status", linkedMapOf("gueltig" to "Nur gültige", "ungueltig" to "Nur fehlerhafte"), gueltigFilter) { gueltigFilter = it }
                     if (sparten.isNotEmpty()) FilterMenu("Sparte", sparten, sparte) { sparte = it }
+                    SpaltenfilterKnopf(spaltenfilter)
                 }
             }
         }

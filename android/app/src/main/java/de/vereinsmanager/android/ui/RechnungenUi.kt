@@ -89,13 +89,35 @@ fun RechnungenScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
     var info by remember { mutableStateOf<String?>(null) }
     val exporter = rememberExporter(model) { info = it }
     val jahre = remember(alle) { alle.map { jahrVon(it) }.filter { it.isNotEmpty() }.distinct().sortedDescending() }
-    val shown = remember(alle, suche, status, jahr) {
+    val vorgefiltert = remember(alle, suche, status, jahr) {
         val q = suche.trim()
         alle.filter { r ->
             (status == null || anzeigeStatus(r, heute) == status) && (jahr == null || jahrVon(r) == jahr) &&
                 (q.isEmpty() || listOf(r.nummer, r.name, r.firma, r.betreff, r.notiz).any { it.contains(q, ignoreCase = true) })
         }
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember(heute) {
+        listOf<de.vereinsmanager.core.filter.Feld<Rechnung>>(
+            de.vereinsmanager.core.filter.Feld.text("status", "Status") { RechnungsExport.statusText(anzeigeStatus(it, heute)) },
+            de.vereinsmanager.core.filter.Feld.text("nummer", "Nr.") { it.nummer },
+            de.vereinsmanager.core.filter.Feld.datum("datum", "Datum") { it.datum },
+            de.vereinsmanager.core.filter.Feld.text("empfaenger", "Empfänger") { it.name.ifEmpty { it.firma } },
+            de.vereinsmanager.core.filter.Feld.text("betreff", "Betreff") { it.betreff },
+            de.vereinsmanager.core.filter.Feld.text("sphaere", "Sphäre") { RechnungsExport.sphaereText(it.sphaere) },
+            de.vereinsmanager.core.filter.Feld.datum("faellig", "Fälligkeit") { it.faellig },
+            de.vereinsmanager.core.filter.Feld.zahl("brutto", "Betrag brutto (€)") { it.brutto },
+            de.vereinsmanager.core.filter.Feld.datum("leistung", "Liefer-/Leistungsdatum") { it.leistungsdatum },
+            de.vereinsmanager.core.filter.Feld.text("ziel", "Zahlungsziel") { "${it.zahlungszielTage} Tage" },
+            de.vereinsmanager.core.filter.Feld.datum("bezahlt", "Bezahlt am") { it.bezahltAm },
+            de.vereinsmanager.core.filter.Feld.text("zahlart", "Zahlungsart") { it.zahlart?.let { z -> ZAHLARTEN[z] ?: z } },
+            de.vereinsmanager.core.filter.Feld.zahl("ust", "Gesamt-USt (€)") { it.ustGesamt },
+            de.vereinsmanager.core.filter.Feld.text("notiz", "Notizen") { it.notiz },
+            de.vereinsmanager.core.filter.Feld.text("email", "E-Mail") { it.email },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "rechnungen", vorgefiltert, spaltenFelder)
+    val shown = spaltenfilter.zeilen
     val waehlt = gewaehlt.isNotEmpty()
     BackHandler(enabled = waehlt) { gewaehlt = emptySet() }
     fun summe(l: List<Rechnung>) = l.fold(BigDecimal.ZERO) { a, r -> a + r.brutto }
@@ -127,6 +149,7 @@ fun RechnungenScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
             SuchFeld(suche, { suche = it }, "Rechnung suchen …", Modifier.padding(top = 12.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterZuruecksetzen(model, "rechnungen")
+                SpaltenfilterKnopf(spaltenfilter)
                 FilterMenu("Status", STATI, status) { status = it }
                 FilterMenu("Jahr", jahre.associateWith { it }, jahr) { jahr = it }
             }

@@ -14,6 +14,7 @@ import {
 import { TaxSphere, TransactionSplit } from '../types';
 import { TAX_SPHERES, getAllSkr42MainCategories, getAllSkr42SubCategories, SKR42_STRUCTURE, DEFAULT_DEPARTMENTS } from '../data/taxSpheres';
 import { useSkr42 } from '../hooks/useSkr42';
+import { minderungsHinweis } from '../utils/kontenrahmen';
 import { SearchableAccountSelect, SearchableAccountOption } from './SearchableAccountSelect';
 import { CreateAccountModal } from './CreateAccountModal';
 
@@ -36,7 +37,7 @@ const formatEuro = (amount: number): string => {
 
 export const SplitBookingManager: React.FC<SplitBookingManagerProps> = ({
   totalAmount,
-  transactionType: _transactionType,
+  transactionType,
   splits,
   departments = DEFAULT_DEPARTMENTS,
   onChange,
@@ -232,6 +233,7 @@ export const SplitBookingManager: React.FC<SplitBookingManagerProps> = ({
             m => `${m.code} - ${m.name}` === split.mainCategory || m.code === split.mainCategory || m.id === split.mainCategory
           );
           const currentMainValue = currentMain?.id || mainOptions[0]?.value || split.mainCategory || '';
+          const hinweis = minderungsHinweis(transactionType, split.mainCategory, split.subCategory || split.skrAccount, SKR42_STRUCTURE);
 
           return (
             <div
@@ -387,6 +389,11 @@ export const SplitBookingManager: React.FC<SplitBookingManagerProps> = ({
                   }}
                   addNewLabel="Neues Konto anlegen..."
                 />
+                {hinweis && (
+                  <p role="note" className="md:col-span-2 px-2.5 py-1.5 text-3xs leading-snug rounded-lg border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+                    {hinweis}
+                  </p>
+                )}
               </div>
 
               {/* Sparte für diesen Teilbetrag */}

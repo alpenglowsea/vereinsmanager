@@ -238,6 +238,22 @@ Nummernkreise und Konten stehen immer aufsteigend nach der Nummer.
   über der Tabelle nennt sie, „Filter zurücksetzen“ nimmt sie mit. Gemerkt, solange die App läuft. Regeln
   `utils/spaltenfilter.ts`, Oberfläche `components/SpaltenFilter.tsx`. Am Handy folgt er nach Freigabe des Vorschlags.
   Tests: Desktop +11 (594), Android +4 (751).
+- **Hinweis bei Einnahme auf Ausgabenkonto und umgekehrt** (Entscheidung Johannes, 8.12.2026, Vorschlag A): Das
+  Buchungsfenster zeigt unter dem Konto einen gelben Hinweis, wenn Buchungsart und Art des Kontos auseinanderliegen,
+  bei Splittbuchungen je Teil. Gespeichert werden darf trotzdem (eine Erstattung ist richtig so). Regel
+  `minderungsHinweis` an beiden Fassungen.
+- **Kontoart beim Anlegen eines Kontos** (Entscheidung Johannes, 8.12.2026, „Art je Nummernkreis“): Wer ein Konto in
+  einem bestehenden Nummernkreis anlegt, wählt zuerst Einnahme oder Ausgabe; angeboten werden nur Nummernkreise dieser
+  Art, mit Verweis auf „neuen anlegen“. Die Art eines **eigenen** Nummernkreises lässt sich nachträglich ändern
+  (Rückfrage nennt die Zahl der betroffenen Buchungen); Standard-Nummernkreise bleiben, wie sie sind.
+- **Spaltenfilter am Handy** (Vorschlag freigegeben 8.12.2026): Knopf „Filtern“ in der Filterreihe unter der Suche
+  öffnet ein Blatt von unten mit denselben Feldern wie die Spalten am Desktop; Feld antippen → Werte abhaken (mit
+  Anzahl und Suche) bzw. von/bis (Datum als TT.MM.JJJJ). Gesetzte Filter stehen als Chips daneben
+  („Nummernkreis: 40000 ✕“). Die Karten bleiben unverändert; „↺ Filter zurücksetzen“ nimmt alles mit; gemerkt wie die
+  übrigen Filter. In allen zehn Listen (bei Sitzungen im Beschlussbuch). Regeln `core/filter/Spaltenfilter.kt`,
+  Oberfläche `ui/SpaltenfilterUi.kt`.
+  Der Hinweis nimmt die volle Breite unter Nummernkreis und Konto ein (Rückmeldung T-485).
+  Tests: Desktop +1 (595), Android +7 (758).
 
 ### Logo: echt durchsichtig, und als App-Symbol am Handy
 

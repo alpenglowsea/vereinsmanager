@@ -76,13 +76,34 @@ fun SpendenScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit, 
     var info by remember { mutableStateOf<String?>(null) }
     val exporter = rememberExporter(model) { info = it }
     val jahre = remember(alle) { alle.map { jahrVon(it) }.filter { it.isNotEmpty() }.distinct().sortedDescending() }
-    val shown = remember(alle, suche, art, jahr) {
+    val vorgefiltert = remember(alle, suche, art, jahr) {
         val q = suche.trim()
         alle.filter { r ->
             (art == null || r.type == art) && (jahr == null || jahrVon(r) == jahr) &&
                 (q.isEmpty() || listOf(r.donorName, r.receiptNumber, r.notes.orEmpty(), r.goodsDescription.orEmpty()).any { it.contains(q, ignoreCase = true) })
         }
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember {
+        listOf<de.vereinsmanager.core.filter.Feld<DonationReceipt>>(
+            de.vereinsmanager.core.filter.Feld.text("nummer", "Nr.") { it.receiptNumber },
+            de.vereinsmanager.core.filter.Feld.datum("datum", "Datum") { it.date },
+            de.vereinsmanager.core.filter.Feld.text("spender", "Spender") { it.donorName },
+            de.vereinsmanager.core.filter.Feld.text("art", "Art") { if (it.type == "goods") "Sachspende (Muster 2)" else "Geldspende (Muster 1)" },
+            de.vereinsmanager.core.filter.Feld.text("zweck", "Zweck / Gegenstand") { if (it.type == "goods") it.goodsDescription else it.promotedPurpose },
+            de.vereinsmanager.core.filter.Feld.zahl("betrag", "Betrag (€)") { it.amount },
+            de.vereinsmanager.core.filter.Feld.text("archiv", "Archiv") { if (it.documentId != null) "archiviert" else "nicht archiviert" },
+            de.vereinsmanager.core.filter.Feld.text("buchung", "Buchung") { if (it.transactionId != null) "mit Buchung" else "ohne Buchung" },
+            de.vereinsmanager.core.filter.Feld.text("finanzamt", "Finanzamt") { it.taxOffice },
+            de.vereinsmanager.core.filter.Feld.text("steuernummer", "Steuernummer") { it.taxNumber },
+            de.vereinsmanager.core.filter.Feld.datum("freistellung", "Freistellungsdatum") { it.exemptionDate },
+            de.vereinsmanager.core.filter.Feld.text("zeitraum", "Veranlagungszeitraum") { it.assessmentPeriod },
+            de.vereinsmanager.core.filter.Feld.text("unmittelbar", "Unmittelbar gefördert") { if (it.isDirectlyPromoted) "ja" else "nein" },
+            de.vereinsmanager.core.filter.Feld.text("aussteller", "Ausgestellt von") { it.issuedBy },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "spenden", vorgefiltert, spaltenFelder)
+    val shown = spaltenfilter.zeilen
     val waehlt = gewaehlt.isNotEmpty()
     BackHandler(enabled = waehlt) { gewaehlt = emptySet() }
     fun summe(l: List<DonationReceipt>) = l.fold(BigDecimal.ZERO) { a, r -> a + r.amount }
@@ -117,6 +138,7 @@ fun SpendenScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit, 
             SuchFeld(suche, { suche = it }, "Spende suchen …", Modifier.padding(top = 12.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterZuruecksetzen(model, "spenden")
+                SpaltenfilterKnopf(spaltenfilter)
                 FilterMenu("Art", ART, art) { art = it }
                 FilterMenu("Jahr", jahre.associateWith { it }, jahr) { jahr = it }
             }

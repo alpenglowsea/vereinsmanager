@@ -500,6 +500,10 @@ class AppModel(private val appContext: Context) {
     fun kontoLoeschen(code: String, done: (String?) -> Unit) =
         hintergrund({ de.vereinsmanager.core.skr42.Kontenrahmen.eigenesKontoLoeschen(store, code) }) { _, f -> done(f) }
 
+    /** Art eines eigenen Nummernkreises umstellen ("income"/"expense"). */
+    fun nummernkreisArtAendern(code: String, type: String, done: (String?) -> Unit) =
+        hintergrund({ de.vereinsmanager.core.skr42.Kontenrahmen.eigenenNummernkreisArtAendern(store, code, type) }) { _, f -> done(f) }
+
     fun nummernkreisLoeschen(code: String, done: (String?) -> Unit) =
         hintergrund({ de.vereinsmanager.core.skr42.Kontenrahmen.eigenenNummernkreisLoeschen(store, code) }) { _, f -> done(f) }
 

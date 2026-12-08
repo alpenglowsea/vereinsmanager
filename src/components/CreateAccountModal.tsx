@@ -114,6 +114,44 @@ export const CreateAccountModal: React.FC<CreateAccountModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Art des neuen Kontos (Entscheidung Johannes, 8.12.2026: die Art gehört zum Nummernkreis). Im Konto-Modus wählt man
+  // zuerst Einnahme oder Ausgabe; die Liste zeigt dann nur Nummernkreise dieser Art.
+  const subType: 'income' | 'expense' = parentMainObj?.type ?? currentType;
+  const kreiseDerArt = (t: 'income' | 'expense') => SKR42_STRUCTURE.filter(m => m.type === t && !m.ausgeblendet);
+  const setzeSubType = (t: 'income' | 'expense') => {
+    if (t === subType) return;
+    const erster = kreiseDerArt(t)[0];
+    if (erster) setParentMainId(erster.code);
+  };
+  const artKnoepfe = (wert: 'income' | 'expense', setze: (t: 'income' | 'expense') => void) => (
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={() => setze('income')}
+        aria-pressed={wert === 'income'}
+        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+          wert === 'income'
+            ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-200'
+            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+        }`}
+      >
+        <span>🟢 Einnahmen-Konto (Erträge / Erlöse)</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setze('expense')}
+        aria-pressed={wert === 'expense'}
+        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+          wert === 'expense'
+            ? 'border-rose-600 bg-rose-50 text-rose-800 ring-2 ring-rose-500/20 dark:bg-rose-950/40 dark:text-rose-200'
+            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+        }`}
+      >
+        <span>🔴 Ausgaben-Konto (Kosten / Aufwand)</span>
+      </button>
+    </div>
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Das Fenster liegt bei Teilbuchungen innerhalb des Buchungsformulars: Das Absenden darf nicht bis dorthin durchgehen.
@@ -291,30 +329,7 @@ export const CreateAccountModal: React.FC<CreateAccountModalProps> = ({
                     <label className="block text-xs font-bold text-slate-700 mb-1.5 dark:text-slate-200">
                       Kontoart *
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setMainType('income')}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          mainType === 'income'
-                            ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-200'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>🟢 Einnahmen-Konto (Erträge / Erlöse)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMainType('expense')}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          mainType === 'expense'
-                            ? 'border-rose-600 bg-rose-50 text-rose-800 ring-2 ring-rose-500/20 dark:bg-rose-950/40 dark:text-rose-200'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>🔴 Ausgaben-Konto (Kosten / Aufwand)</span>
-                      </button>
-                    </div>
+                    {artKnoepfe(mainType, setMainType)}
                   </div>
 
                   {/* Code and Name */}
@@ -399,6 +414,25 @@ export const CreateAccountModal: React.FC<CreateAccountModalProps> = ({
               {/* Mode 2: Konto anlegen */}
               {mode === 'sub' && (
                 <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5 dark:text-slate-200">Kontoart *</label>
+                    {artKnoepfe(subType, setzeSubType)}
+                    <p className="text-2xs text-slate-500 mt-1 dark:text-slate-400">
+                      Die Art gilt für den ganzen Nummernkreis. Für die andere Art einen passenden Nummernkreis wählen oder{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMainType(subType);
+                          setMode('main');
+                        }}
+                        className="font-bold text-blue-600 hover:underline cursor-pointer dark:text-blue-400"
+                      >
+                        einen neuen anlegen
+                      </button>
+                      .
+                    </p>
+                  </div>
+
                   {/* Parent Main Category Picker */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1 dark:text-slate-200">
@@ -409,9 +443,9 @@ export const CreateAccountModal: React.FC<CreateAccountModalProps> = ({
                       onChange={e => setParentMainId(e.target.value)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-500 font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     >
-                      {SKR42_STRUCTURE.map(main => (
+                      {SKR42_STRUCTURE.filter(m => m.type === subType && (!m.ausgeblendet || m.code === parentMainObj?.code)).map(main => (
                         <option key={main.id} value={main.code}>
-                          [{main.code}] {main.name} ({main.type === 'income' ? 'Einnahmen' : 'Ausgaben'})
+                          [{main.code}] {main.name}
                         </option>
                       ))}
                     </select>

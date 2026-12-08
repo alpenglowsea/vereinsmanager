@@ -120,7 +120,25 @@ fun InventarScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit,
 
     val filter = InventarFilter(suche, sparte, art, zustand, nurPruefung)
     // Der Wert wird absteigend gezeigt (das Teuerste zuerst), alles andere aufsteigend.
-    val shown = remember(alle, filter, sortierung, heute) { Inventar.filtern(alle, filter, sortierung, sortierung != InventarSort.WERT, heute) }
+    val vorgefiltert = remember(alle, filter, sortierung, heute) { Inventar.filtern(alle, filter, sortierung, sortierung != InventarSort.WERT, heute) }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember {
+        listOf<de.vereinsmanager.core.filter.Feld<Artikel>>(
+            de.vereinsmanager.core.filter.Feld.text("nummer", "Inventar-Nr.") { it.nummer },
+            de.vereinsmanager.core.filter.Feld.text("name", "Gegenstand") { it.name },
+            de.vereinsmanager.core.filter.Feld.text("art", "Art") { Inventar.ARTEN_KURZ[it.art] ?: "Sonstiges" },
+            de.vereinsmanager.core.filter.Feld.text("sparte", "Sparte") { it.sparte },
+            de.vereinsmanager.core.filter.Feld.zahl("menge", "Menge") { it.menge },
+            de.vereinsmanager.core.filter.Feld.text("standort", "Standort") { it.standort },
+            de.vereinsmanager.core.filter.Feld.text("zustand", "Zustand") { Inventar.ZUSTAENDE[it.zustand] ?: it.zustand },
+            de.vereinsmanager.core.filter.Feld.text("zustaendig", "Zuständig") { it.zustaendig },
+            de.vereinsmanager.core.filter.Feld.text("einsatz", "Im Einsatz bei") { it.einsatz },
+            de.vereinsmanager.core.filter.Feld.zahl("kaufpreis", "Einkaufspreis (€)") { it.kaufpreis },
+            de.vereinsmanager.core.filter.Feld.zahl("zeitwert", "Zeitwert (€)") { it.zeitwert },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "inventar", vorgefiltert, spaltenFelder)
+    val shown = spaltenfilter.zeilen
     val k = remember(alle, heute) { Inventar.kennzahlen(alle, heute) }
     val sparten = remember(alle, model.departments) { Inventar.sparten(alle, model.departments) }
     val ausgemustert = alle.count { it.ausgemustert }
@@ -161,6 +179,7 @@ fun InventarScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit,
             SuchFeld(suche, { suche = it }, "Gegenstand suchen …", Modifier.padding(top = 10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterZuruecksetzen(model, "inventar")
+                SpaltenfilterKnopf(spaltenfilter)
                 FilterMenu("Sparte", sparten.associateWith { it }, sparte) { sparte = it }
                 FilterMenu("Art", Inventar.ARTEN_KURZ, art) { art = it }
                 FilterMenu("Zustand", Inventar.ZUSTAENDE, zustand) { zustand = it }

@@ -533,3 +533,24 @@ export function kontoArt(
   }
   return null;
 }
+
+/**
+ * Hinweis im Buchungsformular, wenn Buchungsart und Konto gegeneinander laufen (Entscheidung Johannes, 8.12.2026,
+ * „Vorschlag A“): Die Buchung mindert dann in EÜR und Auswertung die andere Seite. Gewollt bei Rücklastschrift und
+ * Erstattung; bei einer eigenständigen Einnahme oder Ausgabe ist es eine Fehlbuchung. Sonst null.
+ */
+export function minderungsHinweis(
+  buchungsart: string | undefined,
+  nummernkreis: string | undefined,
+  konto: string | undefined,
+  struktur: readonly Skr42MainCategory[]
+): string | null {
+  if (buchungsart !== 'income' && buchungsart !== 'expense') return null;
+  const art = kontoArt(nummernkreis, konto, struktur);
+  if (!art || art === buchungsart) return null;
+  return buchungsart === 'income'
+    ? 'Einnahme auf einem Ausgabenkonto: Sie mindert in EÜR und Auswertung die Ausgaben (Erstattung). ' +
+        'Ist es eine eigene Einnahme, bitte ein Einnahmekonto wählen.'
+    : 'Ausgabe auf einem Einnahmekonto: Sie mindert in EÜR und Auswertung die Einnahmen (z. B. Rücklastschrift). ' +
+        'Ist es eine eigene Ausgabe, bitte ein Ausgabenkonto wählen.';
+}

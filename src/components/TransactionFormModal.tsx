@@ -50,7 +50,7 @@ import { imArchiv } from '../services/jahresarchiv';
 
 import { lokalesHeute } from '../utils/mitgliedRegeln';
 import { kontaktVorbelegung } from '../utils/kontaktRegeln';
-import { standardKonto } from '../utils/kontenrahmen';
+import { minderungsHinweis, standardKonto } from '../utils/kontenrahmen';
 
 interface TransactionFormModalProps {
   transaction: Transaction | null;
@@ -336,6 +336,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       isCustom: main.isCustom
     }));
   }, [mainCategories, selectedMainCatId]);
+
+  // Buchungsart und Konto laufen gegeneinander? (Minderung, Hinweis „Vorschlag A“ vom 8.12.2026)
+  const minderung = formData.isSplit
+    ? null
+    : minderungsHinweis(formData.type, formData.mainCategory, formData.subCategory || formData.category, SKR42_STRUCTURE);
 
   const subCatOptions: SearchableAccountOption[] = useMemo(() => {
     return subCategories.filter(sub => !sub.ausgeblendet || sub.label === formData.subCategory || sub.code === formData.skrAccount).map(sub => ({
@@ -991,6 +996,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                       }}
                       addNewLabel="Neues Konto anlegen..."
                     />
+                    {minderung && (
+                      <p role="note" className="md:col-span-2 px-2.5 py-1.5 text-3xs leading-snug rounded-lg border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+                        {minderung}
+                      </p>
+                    )}
                   </div>
 
                   <div>

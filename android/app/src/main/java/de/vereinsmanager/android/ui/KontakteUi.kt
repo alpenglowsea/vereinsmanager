@@ -111,9 +111,34 @@ fun KontakteScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit,
     val waehlt = gewaehlt.isNotEmpty()
     BackHandler(enabled = waehlt) { gewaehlt = emptySet() }
 
-    val shown = remember(alle, suche, art, typ, sortierung) {
+    val vorgefiltert = remember(alle, suche, art, typ, sortierung) {
         Kontakte.sortieren(alle.filter { k -> (art == null || k.art == art) && (typ == null || typ in k.typen) && Kontakte.passt(k, suche) }, sortierung)
     }
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember {
+        listOf<de.vereinsmanager.core.filter.Feld<Kontakt>>(
+            de.vereinsmanager.core.filter.Feld.text("nummer", "Kontakt-Nr.") { it.nummer },
+            de.vereinsmanager.core.filter.Feld.text("name", "Name / Firma") { it.anzeigeName },
+            de.vereinsmanager.core.filter.Feld.texte("typen", "Kontakttyp") { k -> k.typen.map { t -> Kontakte.TYPEN[t] ?: t } },
+            de.vereinsmanager.core.filter.Feld.text("email", "E-Mail") { it.email },
+            de.vereinsmanager.core.filter.Feld.text("telefon", "Telefon") { it.telefon },
+            de.vereinsmanager.core.filter.Feld.text("mobil", "Mobiltelefon") { it.mobil },
+            de.vereinsmanager.core.filter.Feld.text("ort", "Ort") { "${it.adresse.plz} ${it.adresse.ort}".trim() },
+            de.vereinsmanager.core.filter.Feld.text("iban", "IBAN") { it.iban },
+            de.vereinsmanager.core.filter.Feld.text("bic", "BIC") { it.bic },
+            de.vereinsmanager.core.filter.Feld.text("bank", "Bank") { it.bank },
+            de.vereinsmanager.core.filter.Feld.text("inhaber", "Kontoinhaber") { it.inhaber },
+            de.vereinsmanager.core.filter.Feld.datum("geburt", "Geburtsdatum") { it.geburtsdatum },
+            de.vereinsmanager.core.filter.Feld.text("web", "Webseite") { it.web },
+            de.vereinsmanager.core.filter.Feld.text("steuernummer", "Steuernummer") { it.steuernummer },
+            de.vereinsmanager.core.filter.Feld.text("register", "Handelsregister-Nr.") { it.handelsregister },
+            de.vereinsmanager.core.filter.Feld.text("debkred", "Debitoren-/Kreditorennr.") { it.debKred },
+            de.vereinsmanager.core.filter.Feld.texte("tags", "Tags") { it.tags },
+            de.vereinsmanager.core.filter.Feld.text("notizen", "Notizen") { it.notizen },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "kontakte", vorgefiltert, spaltenFelder)
+    val shown = spaltenfilter.zeilen
     val firmen = alle.count { it.istFirma }
 
     fun export(liste: List<Kontakt>, wort: String): List<Pair<String, () -> Unit>> {
@@ -150,6 +175,7 @@ fun KontakteScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Unit,
             SuchFeld(suche, { suche = it }, "Kontakt suchen …", Modifier.padding(top = 12.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterZuruecksetzen(model, "kontakte")
+                SpaltenfilterKnopf(spaltenfilter)
                 FilterMenu("Art", ART_FILTER, art) { art = it }
                 FilterMenu("Typ", Kontakte.TYPEN, typ) { typ = it }
                 FilterMenu("Sortierung", Kontakte.SORTIERUNG, sortierung.takeIf { it != "name" }) { sortierung = it ?: "name" }

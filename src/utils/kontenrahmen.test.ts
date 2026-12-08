@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Skr42MainCategory, Transaction } from '../types';
 import {
   wirksamerKontenrahmen, nurSichtbare, leseAnpassungen, leseEigeneKonten, mitKontoAnpassung, mitNummernkreisAnpassung,
-  pruefeNeueNummer, pruefeBezeichnung, buchungenAngleichen, planeAenderung, standardKonto, standardNummernkreis, kontoVerwendungen, ergaenzeAnpassungen, ergaenzeEigene,
+  pruefeNeueNummer, pruefeBezeichnung, buchungenAngleichen, planeAenderung, standardKonto, standardNummernkreis, minderungsHinweis, kontoArt, kontoVerwendungen, ergaenzeAnpassungen, ergaenzeEigene,
   kontoBezeichnung, nummernkreisVerwendungen, LEERE_ANPASSUNGEN, LEERE_EIGENE,
 } from './kontenrahmen';
 
@@ -188,6 +188,17 @@ describe('Kontenrahmen', () => {
     expect(planeAenderung(vorher, LEERE_ANPASSUNGEN, 'nummernkreis', '9000', { nummer: '999999' })).toEqual({
       fehler: 'Das Konto 9001 käme dabei auf 1000000; Kontonummern haben 4 bis 6 Ziffern. Bitte eine andere Nummer wählen.',
     });
+  });
+
+  it('kennt die Art eines Kontos und warnt, wenn Buchung und Konto gegeneinander laufen', () => {
+    const k = wirksamerKontenrahmen(STANDARD, eigene, LEERE_ANPASSUNGEN);
+    expect(kontoArt('40000 - Mitgliedsbeiträge', '', k)).toBe('income');
+    expect(kontoArt('', '50100 - Übungsleiter', k)).toBe('expense');
+    expect(kontoArt('', 'Ohne Nummer', k)).toBeNull();
+    expect(minderungsHinweis('expense', '40000 - Mitgliedsbeiträge', '40000 - Beiträge', k)).toMatch(/^Ausgabe auf einem Einnahmekonto/);
+    expect(minderungsHinweis('income', '50000 - Personal', '', k)).toMatch(/^Einnahme auf einem Ausgabenkonto/);
+    expect(minderungsHinweis('income', '40000 - Mitgliedsbeiträge', '', k)).toBeNull();
+    expect(minderungsHinweis('transfer', '40000 - Mitgliedsbeiträge', '', k)).toBeNull();
   });
 
   it('ergänzt beim Einspielen nur Fehlendes', () => {

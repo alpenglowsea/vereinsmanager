@@ -220,6 +220,29 @@ class KontenrahmenTest {
     }
 
     @Test
+    fun artUndHinweis() {
+        val k = Kontenrahmen.wirksam(standard, eigene, Kontenrahmen.Anpassungen())
+        assertEquals("income", Kontenrahmen.kontoArt("40000 - Mitgliedsbeiträge", "", k))
+        assertEquals("expense", Kontenrahmen.kontoArt("", "50100 - Übungsleiter", k))
+        assertNull(Kontenrahmen.kontoArt("", "Ohne Nummer", k))
+        assertTrue(Kontenrahmen.minderungsHinweis("expense", "40000 - Mitgliedsbeiträge", "40000 - Beiträge", k)!!.startsWith("Ausgabe auf einem Einnahmekonto"))
+        assertTrue(Kontenrahmen.minderungsHinweis("income", "50000 - Personal", "", k)!!.startsWith("Einnahme auf einem Ausgabenkonto"))
+        assertNull(Kontenrahmen.minderungsHinweis("income", "40000 - Mitgliedsbeiträge", "", k))
+        assertNull(Kontenrahmen.minderungsHinweis("transfer", "40000 - Mitgliedsbeiträge", "", k))
+    }
+
+    @Test
+    fun artEinesEigenenNummernkreisesAendern() {
+        val s = InMemoryDocumentStore()
+        s.put("settings", "main", JsonObject(mapOf("id" to JsonPrimitive("main"))))
+        Kontenrahmen.neuerNummernkreis(s, "9000", "Eigenes", "income", "9000", "Erstes", 0)
+        Kontenrahmen.eigenenNummernkreisArtAendern(s, "9000", "expense")
+        assertEquals("expense", Kontenrahmen.wirksam(s).first { it.code == "9000" }.type)
+        assertEquals("Nur bei selbst angelegten Nummernkreisen lässt sich die Art ändern.",
+            runCatching { Kontenrahmen.eigenenNummernkreisArtAendern(s, "40000", "expense") }.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun ergaenztNurFehlendes() {
         val hier = Kontenrahmen.leseAnpassungen(json("""{"konten":{"50100":{"name":"Hier"}}}"""))
         val datei = Kontenrahmen.leseAnpassungen(json("""{"konten":{"50100":{"name":"Datei"},"50010":{"ausgeblendet":true}}}"""))

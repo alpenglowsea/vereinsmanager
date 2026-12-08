@@ -119,9 +119,29 @@ fun DokumenteScreen(
 
     val filter = DokFilter(text, format, jahr, sort)
     val unter = Dokumente.unterordner(alleOrdner, folderId)
-    val angezeigt: List<Dokument> =
+    val vorgefiltert: List<Dokument> =
         if (filter.aktiv) Dokumente.suchen(alleDok, alleOrdner, folderId, filter)
         else Dokumente.suchen(Dokumente.direkt(alleDok, alleOrdner, folderId), alleOrdner, null, DokFilter(sortierung = sort))
+    // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
+    val spaltenFelder = remember(alleOrdner) {
+        listOf<de.vereinsmanager.core.filter.Feld<Dokument>>(
+            de.vereinsmanager.core.filter.Feld.text("titel", "Dokument") { it.titel },
+            de.vereinsmanager.core.filter.Feld.text("datei", "Dateiname") { it.dateiName },
+            de.vereinsmanager.core.filter.Feld.text("ordner", "Ordner") { d -> d.ordnerId?.let { id -> alleOrdner.firstOrNull { o -> o.id == id }?.name }.orEmpty() },
+            de.vereinsmanager.core.filter.Feld.text("kategorie", "Kategorie") { Kategorie.titel(it.kategorie) },
+            de.vereinsmanager.core.filter.Feld.text("verknuepfung", "Verknüpfung") { d ->
+                when {
+                    d.buchungNummer.isNotEmpty() -> "Buchung ${d.buchungNummer}"
+                    d.mitgliedName.isNotEmpty() -> "Mitglied ${d.mitgliedName}"
+                    else -> ""
+                }
+            },
+            de.vereinsmanager.core.filter.Feld.datum("datum", "Datum") { it.datum },
+            de.vereinsmanager.core.filter.Feld.zahl("groesse", "Größe (KB)") { if (it.groesse > 0) Math.round(it.groesse / 1024.0) else null },
+        )
+    }
+    val spaltenfilter = rememberSpaltenfilter(model, "dokumente:${folderId.orEmpty()}", vorgefiltert, spaltenFelder)
+    val angezeigt = spaltenfilter.zeilen
     val pfad = Dokumente.pfad(alleOrdner, folderId)
 
     if (folderId != null && aktuell == null) {
@@ -163,6 +183,7 @@ fun DokumenteScreen(
             SuchFeld(text, { text = it }, if (folderId == null) "Dokument suchen …" else "In diesem Ordner suchen …", Modifier.padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterZuruecksetzen(model, "dokumente:${folderId.orEmpty()}")
+                SpaltenfilterKnopf(spaltenfilter)
                 FilterMenu(
                     "Format", DateiFormat.values().filter { it != DateiFormat.ALLE }.associate { it.name to it.titel },
                     if (format == DateiFormat.ALLE) null else format.name,
