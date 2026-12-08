@@ -360,6 +360,27 @@ object MemberAudit {
         return JsonPrimitive(text ?: roh)
     }
 
+    /**
+     * Gespeicherten Wert anzeigen: Ältere Einträge (vor allem vom Desktop) stehen noch mit Kennungen wie „active“ oder
+     * „2026-10-01“ in der Datenbank. Übersetzt wird nur, was genau eine bekannte Kennung des Feldes ist; schon Deutsches
+     * bleibt (Wunsch Johannes, 7.12.2026: Historie auf Deutsch). Wie `protokollAnzeige` am Desktop.
+     */
+    fun lesbar(feld: String, wert: String, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD): String {
+        if (wert.isEmpty() || wert == "–") return "–"
+        val text = when (feld) {
+            "status" -> MemberLabels.STATUS[wert]
+            "paymentMethod" -> MemberLabels.PAYMENT[wert]
+            "feePeriod" -> MemberLabels.FEE_PERIOD[wert]
+            "gender" -> MemberLabels.GENDER[wert]
+            "membershipType" -> Mitgliedsarten.finde(arten, wert)?.let { Mitgliedsarten.name(arten, wert) }
+            "feeAmount" -> if (Regex("^-?\\d+(\\.\\d+)?$").matches(wert)) Zeit.euro(wert.toBigDecimal()) else null
+            "entryDate", "exitDate", "birthDate" -> Zeit.deutsch(wert)
+            "dataPrivacyConsent" -> when (wert) { "true" -> "Zugestimmt"; "false" -> "Nicht erteilt"; else -> null }
+            else -> null
+        }
+        return text ?: wert
+    }
+
     private fun text(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.contentOrNull ?: ""
 
     private fun adresse(o: JsonObject): String {

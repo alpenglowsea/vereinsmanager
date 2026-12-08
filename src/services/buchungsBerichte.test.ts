@@ -90,6 +90,24 @@ describe('Einnahmen-Überschuss-Rechnung', () => {
     expect(e.spheres.ideell.txCount).toBe(1);
   });
 
+  it('Rücklastschrift mindert die Einnahmen; ohne bekanntes Konto entscheidet die Buchungsart (Minderung)', () => {
+    const e = berechneEuer(
+      [
+        buchung({ id: 'a', amount: 100 }),
+        buchung({ id: 'b', type: 'expense', amount: -100 }),
+        buchung({ id: 'c', type: 'expense', amount: -5, mainCategory: '', subCategory: 'Ohne Kontenrahmen', skrAccount: '' })
+      ],
+      '2026'
+    );
+    expect([e.income, e.expense, e.net]).toEqual([0, 5, -5]);
+    const konto = Object.values(e.spheres.ideell.mainCategories['40000 - Mitgliedsbeiträge & Aufnahmegebühren'].subCategories)[0];
+    expect([konto.income, konto.expense, konto.txCount]).toEqual([0, 0, 2]);
+    // Erstattung auf einem Ausgabenkonto mindert die Ausgaben
+    const k = { mainCategory: '68000 - Verwaltung', subCategory: '68500 - Bankgebühren & Zahlungsverkehr', skrAccount: '68500' };
+    const e2 = berechneEuer([buchung({ ...k, id: 'x', type: 'expense', amount: -80 }), buchung({ ...k, id: 'y', amount: 30 })], '2026');
+    expect([e2.income, e2.expense]).toEqual([0, 50]);
+  });
+
   it('zählt aufgeteilte Buchungen Teil für Teil mit eigener Sphäre und eigenem Konto (wie die EÜR-Seite)', () => {
     const geteilt = buchung({
       id: 's',
@@ -178,7 +196,7 @@ describe('Buchungs-CSV', () => {
     const zeilen = buchungsCsvZeilen([geteilt], konten);
     expect(zeilen.map(z => [z.Teil, z['Betrag (EUR)'], z['SKR-Konto'], z.Sparte, z['USt-Satz (%)']])).toEqual([
       ['1/2', '-60.00', '68500', 'Fußball', '0'],
-      ['2/2', '-40.00', '69100', 'Gesamtverein', '19']
+      ['2/2', '-40.00', '69100', '', '19'] // ohne eigene Sparte: Gesamtverein (leer), nicht die der Buchung
     ]);
     // Summe der Teile = Buchungsbetrag
     const summe = zeilen.reduce((s, z) => s + Number(z['Betrag (EUR)']), 0);

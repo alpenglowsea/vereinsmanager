@@ -574,4 +574,19 @@ object Kontenrahmen {
             now,
         )
     }
+
+    /**
+     * Art des Kontos einer Buchungszeile: "income" oder "expense" laut Nummernkreis (Text „Nummer - Name“), sonst über
+     * die Kontonummer vorn im Kontotext; null, wenn beides nicht im Kontenrahmen steht. Für die Minderung (Entscheidung
+     * Johannes, 7.12.2026): Eine Ausgabe auf einem Einnahmekonto mindert die Einnahmen, eine Einnahme auf einem
+     * Ausgabenkonto die Ausgaben. Wie `kontoArt` am Desktop.
+     */
+    fun kontoArt(nummernkreis: String, konto: String, struktur: List<Skr42Main>): String? {
+        fun vorne(t: String) = t.substringBefore(" - ").trim()
+        val kreis = vorne(nummernkreis)
+        if (kreis.isNotEmpty()) struktur.firstOrNull { it.code == kreis }?.let { return it.type }
+        val nr = vorne(konto)
+        if (nr.isNotEmpty()) struktur.firstOrNull { m -> m.subCategories.any { it.code == nr } }?.let { return it.type }
+        return null
+    }
 }

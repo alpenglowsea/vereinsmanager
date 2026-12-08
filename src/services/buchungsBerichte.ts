@@ -10,8 +10,9 @@
  *
  * Gerechnet wird in ganzen Cent, damit sich keine Rundungsreste aufsummieren.
  */
-import type { TaxSphere, Transaction, FinancialAccount } from '../types';
-import { TAX_SPHERES, findSkr42MainForSub } from '../data/taxSpheres';
+import type { TaxSphere, Transaction, FinancialAccount, Skr42MainCategory } from '../types';
+import { TAX_SPHERES, findSkr42MainForSub, SKR42_STRUCTURE } from '../data/taxSpheres';
+import { kontoArt } from '../utils/kontenrahmen';
 
 // ---------------------------------------------------------------------------
 // Grundregeln
@@ -132,8 +133,19 @@ export interface Euer {
  * Konto gezählt; eine unbekannte oder leere Sphäre zählt zum ideellen Bereich.
  * Gegliedert nach Sphäre → Nummernkreis → Konto, jeweils nach Kontonummer
  * sortiert.
+ *
+ * Minderung (Entscheidung Johannes, 7.12.2026): Ob ein Betrag bei den Einnahmen
+ * oder Ausgaben steht, bestimmt das Konto. Eine Ausgabe auf einem Einnahmekonto
+ * (z. B. Rücklastschrift eines Beitrags) mindert die Einnahmen, eine Einnahme auf
+ * einem Ausgabenkonto (Erstattung) mindert die Ausgaben. Nur ohne bekanntes Konto
+ * entscheidet die Buchungsart. Das Ergebnis bleibt gleich; Einnahmen und Ausgaben
+ * (und damit der Stand der Besteuerungsgrenze) stehen netto da.
  */
-export function berechneEuer(transactions: Transaction[], jahr: string | null): Euer {
+export function berechneEuer(
+  transactions: Transaction[],
+  jahr: string | null,
+  struktur: readonly Skr42MainCategory[] = SKR42_STRUCTURE
+): Euer {
   interface KontoAcc { skr?: string; ein: number; aus: number; n: number }
   interface KreisAcc { code: string; name: string; ein: number; aus: number; n: number; konten: Map<string, KontoAcc> }
   interface SphAcc { ein: number; aus: number; n: number; kreise: Map<string, KreisAcc> }
@@ -152,6 +164,7 @@ export function berechneEuer(transactions: Transaction[], jahr: string | null): 
     let key: string;
     let code: string;
     let name: string;
+    let art = kontoArt(haupt, konto, struktur);
     if (haupt && haupt.trim()) {
       key = haupt;
       const teile = haupt.split(' - ');
@@ -160,6 +173,7 @@ export function berechneEuer(transactions: Transaction[], jahr: string | null): 
     } else {
       const gefunden = findSkr42MainForSub(konto);
       if (gefunden) {
+        art ??= gefunden.type;
         key = `${gefunden.code} - ${gefunden.name}`;
         code = gefunden.code;
         name = gefunden.name;
@@ -184,14 +198,17 @@ export function berechneEuer(transactions: Transaction[], jahr: string | null): 
     s.n++;
     k.n++;
     kt.n++;
-    if (ausgabe) {
-      s.aus += betragCent;
-      k.aus += betragCent;
-      kt.aus += betragCent;
+    // Spalte nach dem Konto; läuft die Buchung dagegen, mindert sie diese Spalte.
+    const spalteAusgabe = art ? art === 'expense' : ausgabe;
+    const wert = spalteAusgabe !== ausgabe ? -betragCent : betragCent;
+    if (spalteAusgabe) {
+      s.aus += wert;
+      k.aus += wert;
+      kt.aus += wert;
     } else {
-      s.ein += betragCent;
-      k.ein += betragCent;
-      kt.ein += betragCent;
+      s.ein += wert;
+      k.ein += wert;
+      kt.ein += wert;
     }
   };
 
@@ -354,7 +371,7 @@ export function buchungsCsvZeilen(transactions: Transaction[], accounts: Financi
           Teil: `${i + 1}/${n}`,
           Buchungstext: teil.bookingText || t.bookingText || '',
           'Steuerliche Sphäre': sphaere(teil.sphere || t.sphere),
-          Sparte: teil.department || t.department || '',
+          Sparte: teil.department || '', // nur die Sparte des Teils (leer = Gesamtverein)
           Kategorie: teil.subCategory || teil.category || t.subCategory || t.category || '',
           'SKR-Konto': teil.skrAccount || t.skrAccount || '',
           'Betrag (EUR)': betragMitVorzeichen(t, teil.amount).toFixed(2),

@@ -52,6 +52,8 @@ interface SortableResizableThProps {
    *  Aufrufer, um zugleich die Klick-Koordinaten für die Menüposition zu
    *  lesen. */
   onContextMenu?: (e: React.MouseEvent<HTMLTableCellElement>) => void;
+  /** Filterknopf der Spalte (Spaltenfilter wie Excel, `useSpaltenfilter().knopf`). */
+  filter?: React.ReactNode;
 }
 
 /**
@@ -101,14 +103,17 @@ export const SortableResizableTh: React.FC<SortableResizableThProps> = ({
   onColDragOver,
   onColDrop,
   onColDragEnd,
-  onContextMenu
+  onContextMenu,
+  filter
 }) => {
   const justify = align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : '';
   const textAlign = align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : '';
 
   return (
     <th
-      style={{ width, minWidth: width }}
+      // Mit Filterknopf rechts Platz für ihn lassen (er sitzt fest am Rand, damit ein langer Spaltenname ihn nicht
+      // unter die Nachbarspalte schiebt)
+      style={{ width, minWidth: width, ...(filter ? { paddingRight: 34 } : {}) }}
       draggable={draggable}
       onDragStart={draggable ? onColDragStart : undefined}
       onDragOver={draggable ? onColDragOver : undefined}
@@ -153,6 +158,7 @@ export const SortableResizableTh: React.FC<SortableResizableThProps> = ({
           </span>
         )}
       </div>
+      {filter && <div className="absolute top-1/2 -translate-y-1/2 right-3 flex items-center">{filter}</div>}
 
       {/* Ziehgriff zur Breitenanpassung — bewusst NICHT ziehbar für die
           Spalten-Umsortierung (draggable={false}), sonst würde ein Ziehen

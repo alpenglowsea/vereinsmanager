@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { STATUS_TEXT } from '../utils/protokollWerte';
+import { useSpaltenfilter, SpaltenfilterHinweis } from './SpaltenFilter';
+import { textFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { prozente } from '../utils/mitgliedRegeln';
 import { Member, ClubSettings } from '../types';
 import { leseArten, artName, istAustritt } from '../utils/mitgliedsarten';
@@ -273,7 +276,7 @@ export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ member
   }, [members, selectedYear, selectedDepartment, availableYears]);
 
   // Filtered list events based on tab and search
-  const displayedEvents = useMemo(() => {
+  const vorgefilterteEreignisse = useMemo(() => {
     return allTimelineEvents.filter((ev) => {
       if (activeListTab === 'entries' && ev.type !== 'entry') return false;
       if (activeListTab === 'exits' && ev.type !== 'exit') return false;
@@ -287,6 +290,21 @@ export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ member
       return true;
     });
   }, [allTimelineEvents, activeListTab, listSearchQuery]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt; gilt nach Suche und Filtern oben.
+  const spaltenFelder = useMemo<SpaltenFeld<(typeof allTimelineEvents)[number]>[]>(
+    () => [
+      textFeld<(typeof allTimelineEvents)[number]>('ereignis', 'Ereignis', e => (e.type === 'entry' ? 'Eintritt' : 'Austritt')),
+      datumFeld<(typeof allTimelineEvents)[number]>('datum', 'Datum', e => e.date),
+      textFeld<(typeof allTimelineEvents)[number]>('mitglied', 'Mitglied', e => `${e.member.firstName} ${e.member.lastName}`),
+      textFeld<(typeof allTimelineEvents)[number]>('nummer', 'Mitglieds-Nr.', e => e.member.memberNumber),
+      textFeld<(typeof allTimelineEvents)[number]>('sparte', 'Sparte', e => e.member.department || 'Ohne Sparte'),
+      textFeld<(typeof allTimelineEvents)[number]>('status', 'Status', e => STATUS_TEXT[e.member.status] ?? e.member.status)
+    ],
+    []
+  );
+  const spaltenfilter = useSpaltenfilter('mitgliederstatistik', vorgefilterteEreignisse, spaltenFelder);
+  const displayedEvents = spaltenfilter.zeilen;
 
   // Overall General Statistics
   const currentMembers = members.filter(
@@ -881,6 +899,12 @@ export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ member
               </div>
             </div>
 
+            {/* Spaltenfilter: auch sichtbar, wenn er alles ausblendet (sonst käme man nicht mehr an die Spaltenköpfe) */}
+            {spaltenfilter.aktiv && (
+              <div className="mb-2">
+                <SpaltenfilterHinweis filter={spaltenfilter} anzahl={displayedEvents.length} />
+              </div>
+            )}
             {/* Events Table */}
             {displayedEvents.length === 0 ? (
               <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 dark:bg-slate-800 dark:border-slate-800 dark:text-slate-400">
@@ -892,12 +916,24 @@ export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ member
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 text-slate-600 font-semibold sticky top-0 z-10 border-b border-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-800">
                     <tr>
-                      <th className="p-2.5 pl-3">Ereignis</th>
-                      <th className="p-2.5">Datum</th>
-                      <th className="p-2.5">Mitglied</th>
-                      <th className="p-2.5">Mitglieds-Nr.</th>
-                      <th className="p-2.5">Sparte</th>
-                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 pl-3">
+<span className="inline-flex items-center gap-1">Ereignis{spaltenfilter.knopf('ereignis')}</span>
+</th>
+                      <th className="p-2.5">
+<span className="inline-flex items-center gap-1">Datum{spaltenfilter.knopf('datum')}</span>
+</th>
+                      <th className="p-2.5">
+<span className="inline-flex items-center gap-1">Mitglied{spaltenfilter.knopf('mitglied')}</span>
+</th>
+                      <th className="p-2.5">
+<span className="inline-flex items-center gap-1">Mitglieds-Nr.{spaltenfilter.knopf('nummer')}</span>
+</th>
+                      <th className="p-2.5">
+<span className="inline-flex items-center gap-1">Sparte{spaltenfilter.knopf('sparte')}</span>
+</th>
+                      <th className="p-2.5">
+<span className="inline-flex items-center gap-1">Status{spaltenfilter.knopf('status')}</span>
+</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800 dark:bg-slate-900">

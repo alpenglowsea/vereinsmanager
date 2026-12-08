@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
+import { textFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { TelefonKnopf } from './TelefonKnopf';
 import { ClubContact, ContactType, ContactPersonType } from '../types';
 import { CONTACT_TYPES_LIST, CONTACT_TYPE_MAP } from '../data/contactConstants';
@@ -461,7 +463,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const otherCount = contacts.filter(c => c.types.includes('other')).length;
 
   // Filtered & Sorted Contacts
-  const filteredContacts = useMemo(() => {
+  const vorgefilterteKontakte = useMemo(() => {
     return contacts.filter(c => {
       // 1. Text search
       if (searchQuery.trim()) {
@@ -550,6 +552,34 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       return sortDirection === 'asc' ? comparison : -comparison;
     });
   }, [contacts, searchQuery, personTypeFilter, contactTypeFilter, sortBy, sortDirection]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
+  // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
+  const spaltenFelder = useMemo<SpaltenFeld<ClubContact>[]>(
+    () => [
+      textFeld<ClubContact>('number', 'Kontakt-Nr.', c => c.contactNumber),
+      textFeld<ClubContact>('name', 'Name / Firma', c => c.displayName),
+      textFeld<ClubContact>('types', 'Kontakttyp', c => c.types.map(t => CONTACT_TYPE_MAP.get(t)?.label || t)),
+      textFeld<ClubContact>('communication', 'E-Mail', c => c.email, 'email'),
+      textFeld<ClubContact>('communication', 'Telefon', c => c.phone, 'telefon'),
+      textFeld<ClubContact>('city', 'Ort', c => `${c.address?.zip || ''} ${c.address?.city || ''}`.trim()),
+      textFeld<ClubContact>('iban', 'IBAN', c => c.bankDetails?.iban),
+      textFeld<ClubContact>('iban', 'Bank', c => c.bankDetails?.bankName, 'bank'),
+      datumFeld<ClubContact>('dateOfBirth', 'Geburtsdatum', c => c.dateOfBirth),
+      textFeld<ClubContact>('mobile', 'Mobiltelefon', c => c.mobile),
+      textFeld<ClubContact>('website', 'Webseite', c => c.website),
+      textFeld<ClubContact>('taxId', 'Steuernummer', c => c.taxId),
+      textFeld<ClubContact>('commercialRegister', 'Handelsregister-Nr.', c => c.commercialRegister),
+      textFeld<ClubContact>('creditorOrDebtorNumber', 'Debitoren-/Kreditorennr.', c => c.creditorOrDebtorNumber),
+      textFeld<ClubContact>('notes', 'Notizen', c => c.notes),
+      textFeld<ClubContact>('bic', 'BIC', c => c.bankDetails?.bic),
+      textFeld<ClubContact>('accountHolder', 'Kontoinhaber', c => c.bankDetails?.accountHolder),
+      textFeld<ClubContact>('tags', 'Tags', c => c.tags ?? [])
+    ],
+    []
+  );
+  const spaltenfilter = useSpaltenfilter('kontakte', vorgefilterteKontakte, spaltenFelder);
+  const filteredContacts = spaltenfilter.zeilen;
 
   // Bulk actions handlers
   const {
@@ -965,6 +995,11 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           onAlleAuswaehlen={handleSelectAllFiltered}
           onAuswahlAufheben={handleClearSelection}
         />
+        {spaltenfilter.aktiv && (
+          <div className="px-3 pt-3">
+            <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredContacts.length} />
+          </div>
+        )}
         <div className="overflow-auto max-h-[65vh]">
           <table
             ref={tableRef}
@@ -1007,7 +1042,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer dark:text-blue-400 dark:border-slate-700"
                   />
                 </th>
-                {visibleColumnOrder.map(key => contactHeaderDefs[key])}
+                {visibleColumnOrder.map(key => mitFilter(contactHeaderDefs[key], spaltenfilter.knopf(key)))}
                 <th
                   style={{ width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH }}
                   className="px-4 py-3 text-right whitespace-nowrap sticky top-0 z-10 bg-slate-50 border-b border-slate-200 dark:bg-slate-800 dark:border-slate-800"

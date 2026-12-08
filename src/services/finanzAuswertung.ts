@@ -2,15 +2,20 @@
  * Die Zahlen hinter den Diagrammen der Finanz-Auswertung, wie Android
  * `Finanzauswertung.kt` (P25):
  * - D-77 Einnahme/Ausgabe nach Buchungsart (wie die EÜR), nicht nach Vorzeichen,
- * - D-76 Spende ist nur eine Einnahme auf Nummernkreis 40400; eine Ausgabe dort
- *   (z. B. Rückerstattung) zählt als Ausgabe,
+ * - D-76 Spende ist eine Einnahme auf Nummernkreis 40400; eine Ausgabe dort
+ *   (z. B. Rückerstattung) mindert die Spenden (seit 7.12.2026, siehe Minderung),
  * - D-78 der Bereichsfilter gilt je Teilbetrag aufgeteilter Buchungen,
+ * - Minderung (Entscheidung Johannes, 7.12.2026): Die Spalte (Einnahme/Ausgabe) bestimmt das Konto. Eine Ausgabe
+ *   auf einem Einnahmekonto (Rücklastschrift) mindert die Einnahmen, eine Einnahme auf einem Ausgabenkonto
+ *   (Erstattung) die Ausgaben; nur ohne bekanntes Konto entscheidet die Buchungsart. Wie die EÜR.
+ * - Sparte je Teilbetrag: Bei aufgeteilten Buchungen zählt nur die Sparte des Teils; ohne Sparte ist er
+ *   Gesamtverein, wie das Buchungsfenster es zeigt (vorher erbte er die Sparte des ersten Teils).
  * - D-75 der Verlauf ist ein echter Kontostand mit Anfangsbestand.
  * Gerechnet wird in ganzen Cent, damit keine Rundungsfehler entstehen.
  */
-import { FinancialAccount, Transaction } from '../types';
+import { FinancialAccount, Skr42MainCategory, Transaction } from '../types';
 import { SKR42_STRUCTURE, SPENDEN_HAUPTKONTO_CODE } from '../data/taxSpheres';
-import { standardNummernkreis } from '../utils/kontenrahmen';
+import { kontoArt, standardNummernkreis } from '../utils/kontenrahmen';
 import { istAusgabe, istUmbuchung } from './buchungsBerichte';
 
 export const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
@@ -30,11 +35,12 @@ export interface AuswFilter {
   kontoId: string | null;
 }
 
-/** Eine Zeile: eine Buchung oder ein Teilbetrag. Betrag immer positiv, in Cent. */
+/** Eine Zeile: eine Buchung oder ein Teilbetrag, in Cent. Negativ bei einer Minderung (siehe oben). */
 export interface Posten {
   jahr: number;
   monat: number; // 0 = Januar
   cent: number;
+  /** Spalte nach dem Konto: Ausgabe (Ausgabenkonto) oder Einnahme. */
   ausgabe: boolean;
   spende: boolean;
   sparte: string;
@@ -79,13 +85,13 @@ export interface Auswertung {
 
 const zuCent = (euro: number | undefined) => Math.round(Math.abs(Number(euro) || 0) * 100);
 const zuEuro = (c: number) => c / 100;
-/** Heutige Nummer des Spenden-Nummernkreises (der Verein kann ihn umnummerieren; ursprünglich 40400). */
-const spendenkreisNummer = () => standardNummernkreis(SPENDEN_HAUPTKONTO_CODE, SKR42_STRUCTURE)?.code ?? SPENDEN_HAUPTKONTO_CODE;
-const istSpendenkreis = (nk?: string, nummer = spendenkreisNummer()) => (nk || '').split(' - ')[0].trim() === nummer;
+/** `nummer`: heutige Nummer des Spenden-Nummernkreises (der Verein kann ihn umnummerieren; ursprünglich 40400). */
+const istSpendenkreis = (nk: string | undefined, nummer: string) => (nk || '').split(' - ')[0].trim() === nummer;
 
 /** Zeilen nach Filter. Umbuchungen zählen nicht; aufgeteilte Buchungen Teil für Teil. */
-export function posten(buchungen: Transaction[], f: AuswFilter): Posten[] {
+export function posten(buchungen: Transaction[], f: AuswFilter, struktur: readonly Skr42MainCategory[] = SKR42_STRUCTURE): Posten[] {
   const erg: Posten[] = [];
+  const spendenNr = standardNummernkreis(SPENDEN_HAUPTKONTO_CODE, struktur)?.code ?? SPENDEN_HAUPTKONTO_CODE;
   for (const b of buchungen) {
     if (istUmbuchung(b)) continue;
     const jahr = Number((b.date || '').slice(0, 4));
@@ -93,18 +99,24 @@ export function posten(buchungen: Transaction[], f: AuswFilter): Posten[] {
     if (!Number.isInteger(jahr) || !(b.date || '').slice(0, 4).match(/^\d{4}$/) || !(monat >= 0 && monat <= 11)) continue;
     if (f.jahr !== null && String(jahr) !== f.jahr) continue;
     if (f.kontoId !== null && b.accountId !== f.kontoId) continue;
-    const ausgabe = istAusgabe(b);
+    const buchungAusgabe = istAusgabe(b);
     const zeile = (sph: string | undefined, nk: string | undefined, sparte: string, konto: string, betrag: number) => {
       const s = sph && SPHAEREN.has(sph) ? sph : 'ideell';
       if (f.sphaere !== null && s !== f.sphaere) return;
-      erg.push({ jahr, monat, cent: zuCent(betrag), ausgabe, spende: !ausgabe && istSpendenkreis(nk), sparte, konto: konto.trim() ? konto : 'Ohne Konto' });
+      const art = kontoArt(nk, konto, struktur);
+      const ausgabe = art ? art === 'expense' : buchungAusgabe;
+      const minderung = ausgabe !== buchungAusgabe;
+      erg.push({
+        jahr, monat, cent: zuCent(betrag) * (minderung ? -1 : 1), ausgabe,
+        spende: !ausgabe && istSpendenkreis(nk, spendenNr), sparte, konto: konto.trim() ? konto : 'Ohne Konto'
+      });
     };
     if (b.isSplit && b.splits && b.splits.length > 0) {
       for (const t of b.splits) {
         zeile(
           t.sphere || b.sphere,
           t.mainCategory || b.mainCategory,
-          t.department || b.department || '',
+          t.department || '', // nur die Sparte des Teils (leer = Gesamtverein)
           t.subCategory || t.category || b.subCategory || b.category || '',
           t.amount
         );
@@ -134,12 +146,16 @@ export function monate(p: Posten[]): MonatsSumme[] {
   });
 }
 
-/** Einnahmen (ohne Spenden) oder Ausgaben nach Konto, größte zuerst; Sparte null oder „Gesamtverein“ = alle. */
+/**
+ * Einnahmen (ohne Spenden) oder Ausgaben nach Konto, größte zuerst; Sparte null oder „Gesamtverein“ = alle.
+ * Konten, die nach Minderungen bei null oder darunter stehen, fehlen (ein Kreisdiagramm kennt keine negativen Teile).
+ */
 export function mix(p: Posten[], einnahme: boolean, sparte: string | null = null): Anteil[] {
   const rel = p.filter(x => (einnahme ? istEinnahme(x) : x.ausgabe) && (sparte === null || sparte === GESAMT || x.sparte === sparte));
   const m = new Map<string, number>();
   for (const x of rel) m.set(x.konto, (m.get(x.konto) || 0) + x.cent);
   return Array.from(m.entries())
+    .filter(([, c]) => c > 0)
     .map(([name, c]) => ({ name, c }))
     .sort((a, b) => b.c - a.c || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map(({ name, c }) => ({ name, wert: zuEuro(c) }));

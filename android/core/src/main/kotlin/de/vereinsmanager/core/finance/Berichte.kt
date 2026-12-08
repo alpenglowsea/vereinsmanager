@@ -70,21 +70,24 @@ object Berichte {
 
     /**
      * Die Rechnung wie auf dem Bildschirm des Desktops: Umbuchungen zählen nicht; aufgeteilte Buchungen werden Teil für Teil
-     * mit der jeweiligen Sphäre und Kategorie gezählt; Ausgabe ist, was negativ oder als Ausgabe gebucht ist. Eine unbekannte
-     * oder leere Sphäre zählt zum ideellen Bereich.
+     * mit der jeweiligen Sphäre und Kategorie gezählt. Eine unbekannte oder leere Sphäre zählt zum ideellen Bereich.
+     * Minderung (Entscheidung Johannes, 7.12.2026): Ob ein Betrag bei Einnahmen oder Ausgaben steht, bestimmt das Konto;
+     * eine Ausgabe auf einem Einnahmekonto (Rücklastschrift) mindert die Einnahmen, eine Einnahme auf einem Ausgabenkonto
+     * (Erstattung) die Ausgaben. Nur ohne bekanntes Konto entscheidet die Buchungsart (negativ oder als Ausgabe gebucht).
      */
-    fun euer(buchungen: List<Buchung>, jahr: String?): Euer {
+    fun euer(buchungen: List<Buchung>, jahr: String?, struktur: List<de.vereinsmanager.core.skr42.Skr42Main> = Skr42.standard): Euer {
         val acc = SPHAEREN.associateWith { SphAcc() }
         fun zeile(sphRoh: String, haupt: String, unter: String, skr: String, betrag: BigDecimal, ausgabe: Boolean) {
             val sph = if (sphRoh in acc) sphRoh else "ideell"
             val konto = unter.ifBlank { "Sonstige Buchung" }
             val teile = haupt.split(" - ")
             val key: String; val code: String; val name: String
+            var art = de.vereinsmanager.core.skr42.Kontenrahmen.kontoArt(haupt, konto, struktur)
             if (haupt.isNotBlank()) {
                 key = haupt; code = teile[0]; name = if (teile.size > 1) teile.drop(1).joinToString(" - ") else haupt
             } else {
                 val gefunden = Skr42.findMainForSub(konto)
-                if (gefunden != null) { key = "${gefunden.code} - ${gefunden.name}"; code = gefunden.code; name = gefunden.name }
+                if (gefunden != null) { art = art ?: gefunden.type; key = "${gefunden.code} - ${gefunden.name}"; code = gefunden.code; name = gefunden.name }
                 else { key = "Allgemein ($sph)"; code = ""; name = "Allgemeine Erlöse/Kosten $sph" }
             }
             val s = acc.getValue(sph)
@@ -92,7 +95,10 @@ object Berichte {
             val k = m.subs.getOrPut(konto) { SubAcc(skr) }
             if (k.skr.isEmpty()) k.skr = skr
             s.n++; m.n++; k.n++
-            if (ausgabe) { s.aus += betrag; m.aus += betrag; k.aus += betrag } else { s.ein += betrag; m.ein += betrag; k.ein += betrag }
+            // Spalte nach dem Konto; läuft die Buchung dagegen, mindert sie diese Spalte.
+            val spalteAusgabe = if (art != null) art == "expense" else ausgabe
+            val wert = if (spalteAusgabe != ausgabe) betrag.negate() else betrag
+            if (spalteAusgabe) { s.aus += wert; m.aus += wert; k.aus += wert } else { s.ein += wert; m.ein += wert; k.ein += wert }
         }
         for (b in buchungen) {
             if (b.istUmbuchung) continue
@@ -188,7 +194,7 @@ object Berichte {
                 b.teile.forEachIndexed { i, t ->
                     zeilen.add(listOf(
                         b.id, b.datum, b.belegNummer, "${i + 1}/${b.teile.size}", t.text.ifEmpty { b.text }, b.partner, konto(b.kontoId), ziel,
-                        FinanceLabels.SPHERE[t.sphaere.ifEmpty { b.sphaere }] ?: t.sphaere.ifEmpty { b.sphaere }, t.sparte.ifEmpty { b.sparte },
+                        FinanceLabels.SPHERE[t.sphaere.ifEmpty { b.sphaere }] ?: t.sphaere.ifEmpty { b.sphaere }, t.sparte, // nur die Sparte des Teils
                         t.kategorie.ifEmpty { b.kategorie }, t.skrKonto.ifEmpty { b.skrKonto }, Export.fixed2(vorzeichen(b, t.betrag)),
                         typText(b), t.ust.toString(), beleg, Csv.einzeilig(b.notiz),
                     ))

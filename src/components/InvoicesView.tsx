@@ -2,6 +2,8 @@ import { vergleicheDatumDannNummer, vergleicheNummerDannDatum } from '../utils/s
 import React, { useState, useMemo, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
+import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { TelefonKnopf } from './TelefonKnopf';
 import {
   ClubInvoice,
@@ -11,6 +13,7 @@ import {
   InvoiceTemplateSettings
 } from '../types';
 import { formatCurrency, generateInvoicePdf } from '../services/invoicePdfService';
+import { TAX_SPHERES } from '../data/taxSpheres';
 import { SortableResizableTh } from './SortableResizableTh';
 import { ColumnVisibilityMenu } from './ColumnVisibilityMenu';
 import { useResizableColumns, ColumnWidths } from '../hooks/useResizableColumns';
@@ -61,6 +64,9 @@ type InvoiceSortField =
 // anderen Stellen der App (siehe services/storage.ts), nur "exempt" heißt
 // hier "Befreit" statt "Beitragsfrei" — das Wort "Beitrag" passt nur bei
 // Mitgliedsbeiträgen, nicht bei einer Rechnung.
+/** Status für den Spaltenfilter, wie das Schildchen in der Tabelle („Überfällig“ ergibt sich aus der Fälligkeit). */
+const RECHNUNG_STATUS_TEXT: Record<string, string> = { draft: 'Entwurf', open: 'Offen', overdue: 'Überfällig', paid: 'Bezahlt', cancelled: 'Storniert' };
+
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   sepa: 'SEPA-Lastschrift',
   transfer: 'Überweisung',
@@ -493,7 +499,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const overdueSumGross = overdueInvoices.reduce((sum, i) => sum + (i.totalAmount || 0), 0);
 
   // Filtered & Sorted Invoices
-  const filteredInvoices = useMemo(() => {
+  const vorgefilterteRechnungen = useMemo(() => {
     return invoices.filter(inv => {
       // 1. Text search
       if (searchQuery.trim()) {
@@ -588,6 +594,33 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       return sortDirection === 'asc' ? comparison : -comparison;
     });
   }, [invoices, searchQuery, statusFilter, taxSphereFilter, sortBy, sortDirection, now]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
+  // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
+  const spaltenFelder = useMemo<SpaltenFeld<ClubInvoice>[]>(
+    () => [
+      textFeld<ClubInvoice>('status', 'Status', inv =>
+        inv.status === 'open' && new Date(inv.dueDate) < now ? 'Überfällig' : (RECHNUNG_STATUS_TEXT[inv.status] ?? inv.status)
+      ),
+      textFeld<ClubInvoice>('invoiceNumber', 'Nr.', inv => inv.invoiceNumber),
+      datumFeld<ClubInvoice>('date', 'Datum', inv => inv.date),
+      textFeld<ClubInvoice>('recipient', 'Empfänger', inv => inv.recipientName),
+      textFeld<ClubInvoice>('subject', 'Betreff', inv => inv.subject),
+      textFeld<ClubInvoice>('sphere', 'Sphäre', inv => TAX_SPHERES[inv.taxSphere as TaxSphere]?.name ?? inv.taxSphere),
+      datumFeld<ClubInvoice>('dueDate', 'Fälligkeit', inv => inv.dueDate),
+      zahlFeld<ClubInvoice>('amount', 'Betrag brutto (€)', inv => inv.totalAmount),
+      datumFeld<ClubInvoice>('deliveryDate', 'Liefer-/Leistungsdatum', inv => inv.deliveryDate),
+      textFeld<ClubInvoice>('paymentTermsDays', 'Zahlungsziel', inv => (inv.paymentTermsDays !== undefined ? `${inv.paymentTermsDays} Tage` : '')),
+      datumFeld<ClubInvoice>('paidAt', 'Bezahlt am', inv => inv.paidAt),
+      textFeld<ClubInvoice>('paymentMethod', 'Zahlungsart', inv => (inv.paymentMethod ? PAYMENT_METHOD_LABELS[inv.paymentMethod] || inv.paymentMethod : '')),
+      zahlFeld<ClubInvoice>('totalVat', 'Gesamt-USt (€)', inv => inv.totalVat),
+      textFeld<ClubInvoice>('notes', 'Notizen', inv => inv.notes),
+      textFeld<ClubInvoice>('recipientContact', 'E-Mail', inv => inv.recipientEmail)
+    ],
+    [now]
+  );
+  const spaltenfilter = useSpaltenfilter('rechnungen', vorgefilterteRechnungen, spaltenFelder);
+  const filteredInvoices = spaltenfilter.zeilen;
 
   // Bulk Selection Handlers
   const {
@@ -1042,6 +1075,11 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           onAlleAuswaehlen={handleSelectAllFiltered}
           onAuswahlAufheben={handleClearSelection}
         />
+        {spaltenfilter.aktiv && (
+          <div className="px-3 pt-3">
+            <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredInvoices.length} />
+          </div>
+        )}
         <div className="overflow-auto max-h-[65vh]">
           <table
             ref={tableRef}
@@ -1084,7 +1122,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     className="w-3.5 h-3.5 text-blue-600 rounded-sm border-slate-300 focus:ring-blue-500 cursor-pointer dark:text-blue-400 dark:border-slate-700"
                   />
                 </th>
-                {visibleColumnOrder.map(key => invoiceHeaderDefs[key])}
+                {visibleColumnOrder.map(key => mitFilter(invoiceHeaderDefs[key], spaltenfilter.knopf(key)))}
                 <th
                   style={{ width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH }}
                   className="px-3 py-3 text-right sticky top-0 z-10 bg-slate-100 border-b border-slate-200 dark:bg-slate-700 dark:border-slate-800"

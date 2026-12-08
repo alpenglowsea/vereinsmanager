@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis } from './SpaltenFilter';
+import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { ClubDocument, DocumentCategory, DocumentFolder } from '../types';
 import {
   FileText,
@@ -177,7 +179,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   }, [documents]);
 
   // Filtered and Sorted Documents
-  const filteredDocuments = useMemo(() => {
+  const vorgefilterteDokumente = useMemo(() => {
     return documents.filter(doc => {
       // Folder filter
       if (selectedFolderId) {
@@ -254,6 +256,24 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       return 0;
     });
   }, [documents, folders, selectedFolderId, selectedCategory, formatFilter, yearFilter, searchQuery, sortBy]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt; gilt nach Suche und Filtern oben.
+  const spaltenFelder = useMemo<SpaltenFeld<ClubDocument>[]>(
+    () => [
+      textFeld<ClubDocument>('titel', 'Dokument', d => d.title),
+      textFeld<ClubDocument>('titel', 'Dateiname', d => d.fileName, 'dateiname'),
+      textFeld<ClubDocument>('ordner', 'Ordner', d => (d.folderId ? folders.find(f => f.id === d.folderId)?.name : '')),
+      textFeld<ClubDocument>('ordner', 'Kategorie', d => (CATEGORY_CONFIG[d.category] || CATEGORY_CONFIG.sonstiges).label, 'kategorie'),
+      textFeld<ClubDocument>('verknuepfung', 'Verknüpfung', d =>
+        d.transactionDocNumber ? `Buchung ${d.transactionDocNumber}` : d.memberName ? d.memberName : ''
+      ),
+      datumFeld<ClubDocument>('datum', 'Datum', d => d.date),
+      zahlFeld<ClubDocument>('groesse', 'Größe (KB)', d => (d.fileSize ? Math.round(d.fileSize / 1024) : null))
+    ],
+    [folders]
+  );
+  const spaltenfilter = useSpaltenfilter('dokumente', vorgefilterteDokumente, spaltenFelder);
+  const filteredDocuments = spaltenfilter.zeilen;
 
   // Selection Handlers
   const toggleSelect = (id: string, e?: React.MouseEvent) => {
@@ -864,6 +884,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         )}
 
         {/* DOCUMENT LIST / GRID */}
+        {/* Spaltenfilter: auch sichtbar, wenn er alles ausblendet (sonst käme man nicht mehr an die Spaltenköpfe) */}
+        {spaltenfilter.aktiv && (
+          <div className="mb-2">
+            <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredDocuments.length} />
+          </div>
+        )}
         {filteredDocuments.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 shadow-xs space-y-4 dark:bg-slate-900 dark:border-slate-800">
             <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto dark:bg-blue-950/40 dark:text-blue-400">
@@ -1054,11 +1080,21 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                       className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer dark:text-blue-400 dark:border-slate-700"
                     />
                   </th>
-                  <th className="py-3 px-3">Dokument & Dateiname</th>
-                  <th className="py-3 px-3">Ordner / Kategorie</th>
-                  <th className="py-3 px-3">Verknüpfung</th>
-                  <th className="py-3 px-3">Datum</th>
-                  <th className="py-3 px-3 text-right">Größe</th>
+                  <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Dokument & Dateiname{spaltenfilter.knopf('titel')}</span>
+</th>
+                  <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Ordner / Kategorie{spaltenfilter.knopf('ordner')}</span>
+</th>
+                  <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Verknüpfung{spaltenfilter.knopf('verknuepfung')}</span>
+</th>
+                  <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Datum{spaltenfilter.knopf('datum')}</span>
+</th>
+                  <th className="py-3 px-3 text-right">
+<span className="inline-flex items-center gap-1 justify-end">Größe{spaltenfilter.knopf('groesse')}</span>
+</th>
                   <th className="py-3 px-3 text-right">Aktionen</th>
                 </tr>
               </thead>

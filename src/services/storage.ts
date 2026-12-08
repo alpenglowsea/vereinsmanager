@@ -57,7 +57,8 @@ import { customCategoryService } from './customCategoryService';
 import { planeBelegOrdner, planeUnterordner, belegArtVon, sollEinsortiertWerden, BelegArt } from '../utils/belegOrdner';
 import { wendeSammelAn } from '../utils/buchungSammel';
 import { wendeSammelRegelnAn, lokalesHeute } from '../utils/mitgliedRegeln';
-import { leseArten, artName, ohneEhrenStatus } from '../utils/mitgliedsarten';
+import { leseArten, ohneEhrenStatus } from '../utils/mitgliedsarten';
+import { protokollWert } from '../utils/protokollWerte';
 import { beitragsBuchungen } from './beitragsBuchung';
 import { pruefeSammel, wendeSammelAn as wendeInventarSammelAn } from '../utils/inventarRegeln';
 import { MaterialEintrag, materialEntfernt, materialGespeichert } from '../utils/materialProtokoll';
@@ -792,13 +793,15 @@ export const StorageService = {
         notes: 'Notizen'
       };
 
+      // Werte auf Deutsch („Aktiv“ statt „active“, Datum TT.MM.JJJJ), wie am Handy (Wunsch Johannes, 7.12.2026)
+      const arten = leseArten((await this.getSettings()).membershipTypes);
       for (const key of keys) {
-        if (existing[key] !== member[key]) {
+        if ((existing[key] ?? '') !== (member[key] ?? '')) {
           changes.push({
             field: key,
             label: labels[key] || key,
-            oldValue: existing[key] || '–',
-            newValue: member[key] || '–'
+            oldValue: protokollWert(key, existing[key], arten),
+            newValue: protokollWert(key, member[key], arten)
           });
         }
       }
@@ -929,39 +932,7 @@ export const StorageService = {
       notes: 'Notizen'
     };
 
-    const statusTranslations: Record<string, string> = {
-      active: 'Aktiv',
-      passive: 'Passiv',
-      suspended: 'Ruhend',
-      terminated: 'Gekündigt'
-    };
-
-    const paymentTranslations: Record<string, string> = {
-      sepa: 'SEPA-Lastschrift',
-      transfer: 'Überweisung',
-      cash: 'Bargeld',
-      standing_order: 'Dauerauftrag',
-      exempt: 'Beitragsfrei'
-    };
-
-    const periodTranslations: Record<string, string> = {
-      monthly: 'monatlich',
-      quarterly: 'vierteljährlich',
-      half_yearly: 'halbjährlich',
-      yearly: 'jährlich',
-      none: 'beitragsfrei'
-    };
-
-    const formatVal = (field: string, val: any) => {
-      if (val === undefined || val === null || val === '') return '–';
-      if (field === 'status') return statusTranslations[val] || val;
-      if (field === 'paymentMethod') return paymentTranslations[val] || val;
-      if (field === 'feePeriod') return periodTranslations[val] || val;
-      if (field === 'membershipType') return artName(arten, val);
-      if (field === 'feeAmount') return `${Number(val).toFixed(2)} €`;
-      if (field === 'dataPrivacyConsent') return val ? 'Zugestimmt' : 'Nicht erteilt';
-      return String(val);
-    };
+    const formatVal = (field: string, val: unknown) => protokollWert(field, val, arten);
 
     for (const mem of allMembers) {
       if (!idSet.has(mem.id)) continue;
@@ -985,8 +956,8 @@ export const StorageService = {
         changes.push({
           field: feld,
           label: fieldLabels[feld],
-          oldValue: feld === 'exitDate' ? (vorher as string) || '–' : formatVal(feld, vorher),
-          newValue: feld === 'exitDate' ? (nachher as string) || '–' : formatVal(feld, nachher)
+          oldValue: formatVal(feld, vorher),
+          newValue: formatVal(feld, nachher)
         });
       }
       Object.assign(memberCopy, {
@@ -1014,8 +985,8 @@ export const StorageService = {
         changes.push({
           field: 'entryDate',
           label: fieldLabels.entryDate,
-          oldValue: memberCopy.entryDate || '–',
-          newValue: updates.entryDate
+          oldValue: formatVal('entryDate', memberCopy.entryDate),
+          newValue: formatVal('entryDate', updates.entryDate)
         });
         memberCopy.entryDate = updates.entryDate;
       }

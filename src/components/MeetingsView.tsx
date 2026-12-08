@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis } from './SpaltenFilter';
+import { textFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import {
   ScrollText,
   Plus,
@@ -160,7 +162,7 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
 
   const [resolutionFilter, setResolutionFilter] = useGemerkt<'all' | 'tax' | 'register'>('sitzungen', 'resolutionFilter', 'all');
 
-  const filteredResolutions = useMemo(() => {
+  const vorgefilterteBeschluesse = useMemo(() => {
     return allResolutions.filter(item => {
       if (resolutionFilter === 'tax' && !item.resolution.isTaxRelevant) return false;
       if (resolutionFilter === 'register' && !item.resolution.isRegisterRelevant) return false;
@@ -175,6 +177,28 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
       return true;
     });
   }, [allResolutions, resolutionFilter, searchQuery]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt; gilt nach Suche und Filtern oben.
+  const spaltenFelder = useMemo<SpaltenFeld<(typeof allResolutions)[number]>[]>(
+    () => [
+      datumFeld<(typeof allResolutions)[number]>('sitzung', 'Datum', r => r.meeting.date),
+      textFeld<(typeof allResolutions)[number]>('sitzung', 'Sitzung', r => r.meeting.title, 'sitzungTitel'),
+      textFeld<(typeof allResolutions)[number]>('top', 'TOP', r => r.agendaNumber),
+      textFeld<(typeof allResolutions)[number]>('titel', 'Beschluss', r => r.resolution.title),
+      textFeld<(typeof allResolutions)[number]>('ergebnis', 'Ergebnis', r =>
+        r.resolution.result === 'accepted' ? 'Angenommen' : r.resolution.result === 'rejected' ? 'Abgelehnt' : 'Vertagt'
+      ),
+      textFeld<(typeof allResolutions)[number]>('relevanz', 'Relevanz', r => [
+        ...(r.resolution.isTaxRelevant ? ['Steuerlich relevant'] : []),
+        ...(r.resolution.isRegisterRelevant ? ['Registerrelevant'] : []),
+        ...(!r.resolution.isTaxRelevant && !r.resolution.isRegisterRelevant ? ['keine'] : [])
+      ]),
+      textFeld<(typeof allResolutions)[number]>('verantwortlich', 'Verantwortlich', r => r.resolution.responsiblePerson)
+    ],
+    []
+  );
+  const spaltenfilter = useSpaltenfilter('sitzungen', vorgefilterteBeschluesse, spaltenFelder);
+  const filteredResolutions = spaltenfilter.zeilen;
 
   const handleCreateMeeting = () => {
     setMeetingToEdit(null);
@@ -839,19 +863,37 @@ export const MeetingsView: React.FC<MeetingsViewProps> = ({
             </div>
           </div>
 
+          {/* Spaltenfilter: auch sichtbar, wenn er alles ausblendet (sonst käme man nicht mehr an die Spaltenköpfe) */}
+          {spaltenfilter.aktiv && (
+            <div className="mb-2">
+              <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredResolutions.length} />
+            </div>
+          )}
           {/* Resolutions Table */}
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs dark:bg-slate-900 dark:border-slate-800">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[750px] text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold dark:bg-slate-800 dark:border-slate-800 dark:text-slate-400">
                   <tr>
-                    <th className="px-4 py-3">Datum & Sitzung</th>
-                    <th className="px-4 py-3">TOP</th>
-                    <th className="px-4 py-3">Beschlusstitel & Antragswortlaut</th>
+                    <th className="px-4 py-3">
+<span className="inline-flex items-center gap-1">Datum & Sitzung{spaltenfilter.knopf('sitzung')}</span>
+</th>
+                    <th className="px-4 py-3">
+<span className="inline-flex items-center gap-1">TOP{spaltenfilter.knopf('top')}</span>
+</th>
+                    <th className="px-4 py-3">
+<span className="inline-flex items-center gap-1">Beschlusstitel & Antragswortlaut{spaltenfilter.knopf('titel')}</span>
+</th>
                     <th className="px-4 py-3 text-center">Stimmen (J/N/E)</th>
-                    <th className="px-4 py-3 text-center">Ergebnis</th>
-                    <th className="px-4 py-3">Relevanz</th>
-                    <th className="px-4 py-3">Verantwortlich</th>
+                    <th className="px-4 py-3 text-center">
+<span className="inline-flex items-center gap-1 justify-center">Ergebnis{spaltenfilter.knopf('ergebnis')}</span>
+</th>
+                    <th className="px-4 py-3">
+<span className="inline-flex items-center gap-1">Relevanz{spaltenfilter.knopf('relevanz')}</span>
+</th>
+                    <th className="px-4 py-3">
+<span className="inline-flex items-center gap-1">Verantwortlich{spaltenfilter.knopf('verantwortlich')}</span>
+</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">

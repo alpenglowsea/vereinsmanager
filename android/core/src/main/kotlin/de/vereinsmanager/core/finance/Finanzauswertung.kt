@@ -1,7 +1,9 @@
 package de.vereinsmanager.core.finance
 
 import de.vereinsmanager.core.export.Csv
+import de.vereinsmanager.core.skr42.Kontenrahmen
 import de.vereinsmanager.core.skr42.Skr42
+import de.vereinsmanager.core.skr42.Skr42Main
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -9,7 +11,10 @@ import java.time.LocalDate
 /** Filter der Finanz-Auswertung. null heißt „alle“. */
 data class AuswFilter(val jahr: String? = null, val sphaere: String? = null, val kontoId: String? = null)
 
-/** Eine Zeile der Auswertung: eine Buchung oder bei aufgeteilten Buchungen ein Teilbetrag. Der Betrag ist immer positiv. */
+/**
+ * Eine Zeile der Auswertung: eine Buchung oder bei aufgeteilten Buchungen ein Teilbetrag. [ausgabe] ist die Spalte nach
+ * dem Konto; der Betrag ist negativ bei einer Minderung (Ausgabe auf Einnahmekonto oder umgekehrt).
+ */
 data class Posten(
     val jahr: Int, val monat: Int, val betrag: BigDecimal, val ausgabe: Boolean, val spende: Boolean,
     val sparte: String, val konto: String,
@@ -37,8 +42,10 @@ data class Auswertung(
 
 /**
  * Die Zahlen hinter den Diagrammen der Finanz-Auswertung (Desktop: `FinanceAnalyticsView`), mit diesen Abweichungen:
- * Einnahme/Ausgabe nach Buchungsart statt nach Vorzeichen, Ausgaben auf dem Spendenkonto zählen als Ausgaben (nicht als Spende),
- * der Bereichsfilter gilt je Teilbetrag, und der Verlauf ist ein echter Kontostand mit Anfangsbestand.
+ * Einnahme/Ausgabe nach dem Konto (Minderung, Entscheidung Johannes 7.12.2026: Ausgabe auf einem Einnahmekonto
+ * mindert die Einnahmen, auf dem Spendenkonto die Spenden; Erstattung auf einem Ausgabenkonto mindert die Ausgaben; nur
+ * ohne bekanntes Konto entscheidet die Buchungsart), der Bereichsfilter gilt je Teilbetrag, bei aufgeteilten Buchungen
+ * zählt nur die Sparte des Teils (leer = Gesamtverein), und der Verlauf ist ein echter Kontostand mit Anfangsbestand.
  */
 object Finanzauswertung {
     val MONATE = listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
@@ -50,7 +57,10 @@ object Finanzauswertung {
      * [spendenkreis]: heutige Nummer des Spenden-Nummernkreises (ursprünglich 40400; der Verein kann ihn umnummerieren,
      * `Kontenrahmen.standardNummernkreis`).
      */
-    fun posten(buchungen: List<Buchung>, f: AuswFilter, spendenkreis: String = Skr42.SPENDEN_HAUPTKONTO_CODE): List<Posten> {
+    fun posten(
+        buchungen: List<Buchung>, f: AuswFilter, spendenkreis: String = Skr42.SPENDEN_HAUPTKONTO_CODE,
+        struktur: List<Skr42Main> = Skr42.standard,
+    ): List<Posten> {
         fun spende(nummernkreis: String) = nummernkreis.substringBefore(" - ").trim() == spendenkreis
         val ergebnis = ArrayList<Posten>()
         for (b in buchungen) {
@@ -60,15 +70,19 @@ object Finanzauswertung {
             if (monat !in 0..11) continue
             if (f.jahr != null && jahr.toString() != f.jahr) continue
             if (f.kontoId != null && b.kontoId != f.kontoId) continue
-            val ausgabe = b.istAusgabe
+            val buchungAusgabe = b.istAusgabe
             fun zeile(sph: String, nk: String, sparte: String, konto: String, betrag: BigDecimal) {
                 val s = if (sph in SPHAEREN) sph else "ideell"
                 if (f.sphaere != null && s != f.sphaere) return
-                ergebnis.add(Posten(jahr, monat, betrag.abs(), ausgabe, !ausgabe && spende(nk), sparte, konto.ifBlank { "Ohne Konto" }))
+                val art = Kontenrahmen.kontoArt(nk, konto, struktur)
+                val ausgabe = if (art != null) art == "expense" else buchungAusgabe
+                val wert = if (ausgabe != buchungAusgabe) betrag.abs().negate() else betrag.abs()
+                ergebnis.add(Posten(jahr, monat, wert, ausgabe, !ausgabe && spende(nk), sparte, konto.ifBlank { "Ohne Konto" }))
             }
             if (b.aufgeteilt) {
                 for (t in b.teile) zeile(
-                    t.sphaere.ifEmpty { b.sphaere }, t.nummernkreis.ifEmpty { b.nummernkreis }, t.sparte.ifEmpty { b.sparte },
+                    // nur die Sparte des Teils (leer = Gesamtverein), wie das Buchungsformular sie zeigt
+                    t.sphaere.ifEmpty { b.sphaere }, t.nummernkreis.ifEmpty { b.nummernkreis }, t.sparte,
                     t.konto.ifEmpty { t.kategorie.ifEmpty { b.konto.ifEmpty { b.kategorie } } }, t.betrag,
                 )
             } else zeile(b.sphaere, b.nummernkreis, b.sparte, b.konto.ifEmpty { b.kategorie }, b.betrag)
@@ -88,10 +102,14 @@ object Finanzauswertung {
         MonatsSumme(n, summe(m) { !it.ausgabe && !it.spende }, summe(m) { it.spende }, summe(m) { it.ausgabe })
     }
 
-    /** Einnahmen (ohne Spenden) oder Ausgaben nach Konto, größte zuerst; [sparte] null oder [GESAMT] = alle. */
+    /**
+     * Einnahmen (ohne Spenden) oder Ausgaben nach Konto, größte zuerst; [sparte] null oder [GESAMT] = alle. Konten, die
+     * nach Minderungen bei null oder darunter stehen, fehlen (ein Kreisdiagramm kennt keine negativen Teile).
+     */
     fun mix(p: List<Posten>, einnahme: Boolean, sparte: String? = null): List<Anteil> {
         val rel = p.filter { (if (einnahme) !it.ausgabe && !it.spende else it.ausgabe) && (sparte == null || sparte == GESAMT || it.sparte == sparte) }
         return rel.groupBy { it.konto }.map { (k, v) -> Anteil(k, v.fold(BigDecimal.ZERO) { a, x -> a + x.betrag }) }
+            .filter { it.wert.signum() > 0 }
             .sortedWith(compareByDescending<Anteil> { it.wert }.thenBy { it.name })
     }
 
@@ -141,9 +159,9 @@ object Finanzauswertung {
 
     fun berechne(
         buchungen: List<Buchung>, konten: List<Konto>, f: AuswFilter, spartenListe: List<String>, heute: LocalDate = LocalDate.now(),
-        spendenkreis: String = Skr42.SPENDEN_HAUPTKONTO_CODE,
+        spendenkreis: String = Skr42.SPENDEN_HAUPTKONTO_CODE, struktur: List<Skr42Main> = Skr42.standard,
     ): Auswertung {
-        val p = posten(buchungen, f, spendenkreis)
+        val p = posten(buchungen, f, spendenkreis, struktur)
         return Auswertung(f, p, kennzahlen(p), monate(p), verlauf(buchungen, konten, f, heute), sparten(p, spartenListe), p.isEmpty())
     }
 

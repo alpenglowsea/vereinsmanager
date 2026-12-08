@@ -438,4 +438,17 @@ class MemberEditTest {
         assertEquals("", MemberRules.neu("M-0001", emptyList(), heute).department)
         assertEquals("Chor", MemberRules.neu("M-0001", listOf("Chor", "Orchester"), heute).department)
     }
+
+    @Test
+    fun protokollZeigtAeltereKennungenAufDeutsch() {
+        val arten = Mitgliedsarten.STANDARD
+        assertEquals("Gekündigt", MemberAudit.lesbar("status", "terminated", arten))
+        assertEquals("Aktiv", MemberAudit.lesbar("status", "Aktiv", arten))
+        assertEquals("SEPA-Lastschrift", MemberAudit.lesbar("paymentMethod", "sepa", arten))
+        assertEquals("03.02.1990", MemberAudit.lesbar("birthDate", "1990-02-03", arten))
+        assertEquals(Zeit.euro(java.math.BigDecimal("120.5")), MemberAudit.lesbar("feeAmount", "120.5", arten))
+        assertEquals("active", MemberAudit.lesbar("notes", "active", arten))
+        assertEquals(arten[0].name, MemberAudit.lesbar("membershipType", arten[0].id, arten))
+        assertEquals("–", MemberAudit.lesbar("notes", "", arten))
+    }
 }

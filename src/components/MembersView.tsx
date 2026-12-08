@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
+import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
+import { STATUS_TEXT, ZAHLART_TEXT, ZAHLWEISE_TEXT, GESCHLECHT_TEXT } from '../utils/protokollWerte';
 import { TelefonKnopf } from './TelefonKnopf';
 import { Member, ClubSettings, MemberBulkUpdates } from '../types';
 import { ExportService } from '../services/exportService';
@@ -647,7 +650,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const [isBulkDeleteConfirmOpen, setIsBulkDeleteConfirmOpen] = useState(false);
 
   // Filter & Search logic
-  const filteredMembers = useMemo(() => {
+  const vorgefilterteMitglieder = useMemo(() => {
     return members.filter(m => {
       // Text search in all meaningful fields
       if (searchQuery.trim()) {
@@ -734,6 +737,41 @@ export const MembersView: React.FC<MembersViewProps> = ({
       return sortAsc ? comparison : -comparison;
     });
   }, [members, arten, searchQuery, statusFilter, deptFilter, typeFilter, paymentFilter, sortBy, sortAsc]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
+  // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
+  const spaltenFelder = useMemo<SpaltenFeld<Member>[]>(
+    () => [
+      textFeld<Member>('number', 'ID', m => m.memberNumber),
+      textFeld<Member>('name', 'Name', m => `${m.lastName}, ${m.firstName}`),
+      textFeld<Member>('status', 'Status', m => STATUS_TEXT[m.status] ?? m.status),
+      textFeld<Member>('department', 'Abteilung', m => m.department),
+      datumFeld<Member>('entryDate', 'Eintritt', m => m.entryDate),
+      textFeld<Member>('city', 'Wohnort', m => `${m.address?.zip || ''} ${m.address?.city || ''}`.trim()),
+      zahlFeld<Member>('fee', 'Beitrag (€)', m => m.feeAmount, 'feeBetrag'),
+      textFeld<Member>('fee', 'Zahlweise', m => ZAHLWEISE_TEXT[m.feePeriod] ?? m.feePeriod, 'feeZahlweise'),
+      textFeld<Member>('paymentMethod', 'Zahlung', m => ZAHLART_TEXT[m.paymentMethod] ?? m.paymentMethod),
+      textFeld<Member>('phone', 'Telefon', m => m.phone),
+      textFeld<Member>('membershipType', 'Mitgliedstyp', m => artName(arten, m.membershipType)),
+      textFeld<Member>('gender', 'Geschlecht', m => GESCHLECHT_TEXT[m.gender] ?? m.gender),
+      datumFeld<Member>('birthDate', 'Geburtsdatum', m => m.birthDate),
+      datumFeld<Member>('exitDate', 'Austritt', m => m.exitDate),
+      textFeld<Member>('notes', 'Notizen', m => m.notes),
+      textFeld<Member>('dataPrivacyConsent', 'Datenschutz-Einwilligung', m => (m.dataPrivacyConsent ? 'erteilt' : 'nicht erteilt')),
+      textFeld<Member>('street', 'Straße', m => `${m.address?.street || ''} ${m.address?.houseNumber || ''}`.trim()),
+      textFeld<Member>('country', 'Land', m => m.address?.country),
+      textFeld<Member>('iban', 'IBAN', m => m.bankDetails?.iban),
+      textFeld<Member>('bic', 'BIC', m => m.bankDetails?.bic),
+      textFeld<Member>('bankName', 'Bank', m => m.bankDetails?.bankName),
+      textFeld<Member>('accountHolder', 'Kontoinhaber', m => m.bankDetails?.accountHolder),
+      datumFeld<Member>('mandateDate', 'Mandatsdatum', m => m.bankDetails?.mandateDate),
+      textFeld<Member>('mandateReference', 'Mandatsreferenz', m => m.bankDetails?.mandateReference),
+      textFeld<Member>('monthlyDueDay', 'Fälligkeitstag', m => (m.bankDetails?.monthlyDueDay ? `${m.bankDetails.monthlyDueDay}.` : ''))
+    ],
+    [arten]
+  );
+  const spaltenfilter = useSpaltenfilter('mitglieder', vorgefilterteMitglieder, spaltenFelder);
+  const filteredMembers = spaltenfilter.zeilen;
 
   // Paginated members for display
   const paginatedMembers = useMemo(() => {
@@ -1375,6 +1413,11 @@ export const MembersView: React.FC<MembersViewProps> = ({
           onAlleAuswaehlen={handleSelectAllFiltered}
           onAuswahlAufheben={handleClearSelection}
         />
+        {spaltenfilter.aktiv && (
+          <div className="px-3 pt-3">
+            <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredMembers.length} />
+          </div>
+        )}
         <div className="overflow-auto max-h-[65vh]">
           <table
             ref={tableRef}
@@ -1430,7 +1473,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                 {/* Datenspalten in der per Drag & Drop gewählten Reihenfolge,
                     ausgeblendete Spalten (siehe Rechtsklick-Menü) werden
                     hier übersprungen. */}
-                {visibleColumnOrder.map(key => memberHeaderDefs[key])}
+                {visibleColumnOrder.map(key => mitFilter(memberHeaderDefs[key], spaltenfilter.knopf(key)))}
                 <th
                   style={{ width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH }}
                   className="px-4 py-3 text-right sticky top-0 z-10 bg-slate-50 border-b border-slate-200 dark:bg-slate-800 dark:border-slate-800"

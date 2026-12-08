@@ -215,6 +215,29 @@ Nummernkreise und Konten stehen immer aufsteigend nach der Nummer.
   Teilbuchung (68500) und die Spenden-Zählung der Finanz-Auswertung (Nummernkreis 40400). Ein neu angelegtes Konto darf
   keine Nummer bekommen, die ursprünglich einem anderen gehört (sonst wären Anpassungen nicht mehr eindeutig).
   Tests: Desktop +3 (583), Android +4 (747).
+- **Sparte bei Splittbuchungen** (Prüfung 7.12.2026, Fehler an beiden Fassungen): Ein Teil ohne eigene Sparte zählte in
+  der Finanz-Auswertung und in der Buchungs-CSV zur Sparte der ganzen Buchung, und die ist beim Speichern die des ersten
+  Teils. Jetzt zählt nur die Sparte des Teils; ohne Sparte ist er Gesamtverein, wie das Buchungsfenster es zeigt.
+- **Minderung** (Entscheidung Johannes, 7.12.2026): In EÜR, Finanz-Auswertung und Dashboard bestimmt das Konto, ob ein
+  Betrag bei Einnahmen oder Ausgaben steht. Eine Ausgabe auf einem Einnahmekonto (Rücklastschrift eines Beitrags)
+  mindert die Einnahmen, eine Rückerstattung auf dem Spendenkreis die Spenden, eine Erstattung auf einem Ausgabenkonto
+  die Ausgaben. Vorher zählte sie als Ausgabe; das Ergebnis bleibt gleich, Einnahmen, Ausgaben und der Stand der
+  Besteuerungsgrenze stehen jetzt netto da. Ohne bekanntes Konto entscheidet weiter die Buchungsart. Konten, die nach
+  Minderungen bei null oder darunter stehen, fehlen in den Kreisdiagrammen; die EÜR-Seite zeigt negative Summen mit
+  Vorzeichen. Gemeinsame Regel `kontoArt` (Desktop `kontenrahmen.ts`, Android `Kontenrahmen.kt`).
+- **Änderungshistorie auf Deutsch** (Wunsch Johannes, 7.12.2026): Der Desktop schrieb beim Bearbeiten eines Mitglieds
+  die gespeicherten Kennungen ins Protokoll („active“, „sepa“, „yearly“, „2026-10-01“). Jetzt wie am Handy
+  „Aktiv“, „SEPA-Lastschrift“, „jährlich“, „01.10.2026“, auch in der Sammelbearbeitung (Eintrittsdatum). Ältere
+  Einträge werden beim Anzeigen übersetzt (Desktop `protokollWerte.ts`, Handy `MemberAudit.lesbar`); in der Datenbank
+  bleiben sie, wie sie sind.
+- **Spaltenfilter wie Excel am Desktop** (Wunsch Johannes, 7.12.2026): Trichter in jedem Spaltenkopf von Mitglieder,
+  Buchungen, Kontakte, Spenden, Inventar, Rechnungen, Dokumente (Listenansicht), Beschlüsse, SEPA-Lauf und
+  Ein-/Austritte der Mitgliederstatistik. Text: Werte zum Abhaken mit Anzahl und Suche; Zahlen und Daten: von/bis.
+  Manche Spalten haben zwei Felder (z. B. Nummernkreis und Konto, Zahlungspartner und Buchungstext). Aufgeteilte
+  Buchungen zählen mit jedem Teil. Alle Spaltenfilter gelten zugleich und nach Suche und Auswahlfiltern; ein Hinweis
+  über der Tabelle nennt sie, „Filter zurücksetzen“ nimmt sie mit. Gemerkt, solange die App läuft. Regeln
+  `utils/spaltenfilter.ts`, Oberfläche `components/SpaltenFilter.tsx`. Am Handy folgt er nach Freigabe des Vorschlags.
+  Tests: Desktop +11 (594), Android +4 (751).
 
 ### Logo: echt durchsichtig, und als App-Symbol am Handy
 

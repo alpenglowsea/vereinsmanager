@@ -2,6 +2,8 @@ import { vergleicheDatumDannNummer, vergleicheNummerDannDatum } from '../utils/s
 import React, { useState, useMemo, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
+import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import {
   DonationReceipt,
   ClubSettings,
@@ -438,7 +440,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
   const [selectedYear, setSelectedYear] = useGemerkt<string>('spenden', 'selectedYear', 'all');
 
   // Filtered & sorted donations
-  const filteredDonations = useMemo(() => {
+  const vorgefilterteSpenden = useMemo(() => {
     return donations.filter(d => {
       // Year filter
       if (selectedYear !== 'all') {
@@ -504,6 +506,37 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
       return sortDirection === 'asc' ? comparison : -comparison;
     });
   }, [donations, selectedYear, selectedType, searchTerm, sortBy, sortDirection]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
+  // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
+  const spaltenFelder = useMemo<SpaltenFeld<DonationReceipt>[]>(
+    () => [
+      textFeld<DonationReceipt>('receiptNumber', 'Nr.', d => d.receiptNumber),
+      datumFeld<DonationReceipt>('date', 'Datum', d => d.date),
+      textFeld<DonationReceipt>('donor', 'Spender', d => d.donorName),
+      textFeld<DonationReceipt>('type', 'Art', d => (d.type === 'goods' ? 'Sachspende (Muster 2)' : 'Geldspende (Muster 1)')),
+      textFeld<DonationReceipt>('purpose', 'Zweck / Gegenstand', d =>
+        d.type === 'goods' ? d.goodsDescription || 'Sachzuwendung' : d.notes || d.promotedPurpose || 'Förderung des Sports'
+      ),
+      zahlFeld<DonationReceipt>('amount', 'Betrag (€)', d => d.amount),
+      textFeld<DonationReceipt>('status', 'Archiv', d =>
+        d.documentId && documents.some(doc => doc.id === d.documentId) ? 'archiviert' : 'nicht archiviert'
+      ),
+      textFeld<DonationReceipt>('status', 'Buchung', d => (d.transactionId ? 'mit Buchung' : 'ohne Buchung'), 'buchung'),
+      textFeld<DonationReceipt>('taxOffice', 'Finanzamt', d => d.taxOffice),
+      textFeld<DonationReceipt>('taxNumber', 'Steuernummer', d => d.taxNumber),
+      datumFeld<DonationReceipt>('exemptionDate', 'Freistellungsdatum', d => d.exemptionDate),
+      textFeld<DonationReceipt>('assessmentPeriod', 'Veranlagungszeitraum', d => d.assessmentPeriod),
+      textFeld<DonationReceipt>('isDirectlyPromoted', 'Unmittelbar gefördert', d => (d.isDirectlyPromoted ? 'ja' : 'nein')),
+      textFeld<DonationReceipt>('issuedBy', 'Ausgestellt von', d => d.issuedBy),
+      textFeld<DonationReceipt>('goodsInfo', 'Herkunft (Sachspende)', d =>
+        d.goodsOrigin === 'business' ? 'Betriebsvermögen' : d.goodsOrigin ? 'Privatvermögen' : ''
+      )
+    ],
+    [documents]
+  );
+  const spaltenfilter = useSpaltenfilter('spenden', vorgefilterteSpenden, spaltenFelder);
+  const filteredDonations = spaltenfilter.zeilen;
 
   // Seitenweise Darstellung und Auswahl (Kästchen = aktuelle Seite).
   const {
@@ -829,6 +862,12 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
           </div>
         )}
 
+        {/* Spaltenfilter: auch sichtbar, wenn er alles ausblendet (sonst käme man nicht mehr an die Spaltenköpfe) */}
+        {spaltenfilter.aktiv && (
+          <div className="px-3 pt-3">
+            <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredDonations.length} />
+          </div>
+        )}
         {/* Table */}
         {filteredDonations.length === 0 ? (
           <div className="p-12 text-center">
@@ -894,7 +933,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
                       className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer dark:text-blue-400 dark:border-slate-700"
                     />
                   </th>
-                  {visibleColumnOrder.map(key => donationHeaderDefs[key])}
+                  {visibleColumnOrder.map(key => mitFilter(donationHeaderDefs[key], spaltenfilter.knopf(key)))}
                   <th
                     style={{ width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH }}
                     className="py-3 px-4 text-right sticky top-0 z-10 bg-slate-50/80 border-b border-slate-200 dark:bg-slate-800/80 dark:border-slate-800"

@@ -33,11 +33,32 @@ const buchungen = () => [
 const F = (o: Partial<{ jahr: string; sphaere: string; kontoId: string }> = {}) => ({ jahr: o.jahr ?? null, sphaere: o.sphaere ?? null, kontoId: o.kontoId ?? null });
 
 describe('Finanz-Auswertung: Zahlen wie Android (D-75 bis D-78)', () => {
-  it('Kennzahlen eines Jahres ohne Umbuchungen; Ausgabe auf dem Spendenkonto ist keine Spende', () => {
+  it('Kennzahlen eines Jahres ohne Umbuchungen; Ausgabe auf dem Spendenkonto mindert die Spenden', () => {
     const a = berechne(buchungen(), konten, F({ jahr: '2026' }), ['Fußball'], heute);
-    expect(a.kennzahlen).toEqual({ einnahmen: 200, spenden: 100, ausgaben: 110, saldo: 190 });
+    expect(a.kennzahlen).toEqual({ einnahmen: 200, spenden: 70, ausgaben: 80, saldo: 190 });
     const rueck = posten(buchungen(), F({ jahr: '2026' })).find(p => p.konto === 'Rückerstattung')!;
-    expect([rueck.ausgabe, rueck.spende]).toEqual([true, false]);
+    expect([rueck.ausgabe, rueck.spende, rueck.cent]).toEqual([false, true, -3000]);
+  });
+
+  it('Rücklastschrift mindert die Einnahmen, Erstattung die Ausgaben (Minderung, 7.12.2026)', () => {
+    const x = [
+      b('2026-05-01', 100, { nk: '40000 - Mitgliedsbeiträge', kontoName: '40000 - Beiträge' }),
+      b('2026-05-09', -100, { nk: '40000 - Mitgliedsbeiträge', kontoName: '40000 - Beiträge' }),
+      b('2026-05-10', -50, { kontoName: 'Ohne Kontenrahmen' }),
+      b('2026-05-11', 20, { kontoName: 'Ohne Kontenrahmen 2' })
+    ];
+    const a = berechne(x, konten, F(), [], heute);
+    expect(a.kennzahlen).toEqual({ einnahmen: 20, spenden: 0, ausgaben: 50, saldo: -30 });
+    const y = [b('2026-05-01', -80, { nk: '68000 - Verwaltung' }), b('2026-05-02', 30, { nk: '68000 - Verwaltung' })];
+    expect(berechne(y, konten, F(), [], heute).kennzahlen).toEqual({ einnahmen: 0, spenden: 0, ausgaben: 50, saldo: -50 });
+    // ein Konto, das nach der Minderung bei null steht, fehlt im Kreisdiagramm
+    expect(mix(posten(x.slice(0, 2), F()), true)).toEqual([]);
+  });
+
+  it('Teil ohne Sparte zählt zum Gesamtverein, nicht zur Sparte der Buchung', () => {
+    const x = b('2026-04-01', -100, { sparte: 'Fußball', teile: [t(60, '', '', 'Fußball'), t(40, '', '', '')] });
+    const a = berechne([x], konten, F(), ['Fußball'], heute);
+    expect([a.sparten[0].ausgaben, a.sparten[1].ausgaben]).toEqual([100, 60]);
   });
 
   it('alle Jahre fassen gleiche Monate zusammen; Kontofilter ohne Treffer ist leer', () => {
@@ -72,14 +93,14 @@ describe('Finanz-Auswertung: Zahlen wie Android (D-75 bis D-78)', () => {
     expect(mix(a.posten, true, 'Fußball')[0].wert).toBe(200);
     expect(mix(a.posten, true, 'Chor')).toHaveLength(0);
     expect(mix(a.posten, false, 'Fußball')[0].wert).toBe(80);
-    expect([a.sparten[0].name, a.sparten[0].einnahmen, a.sparten[0].ausgaben, a.sparten[1].summe]).toEqual(['Gesamtverein', 300, 110, 120]);
+    expect([a.sparten[0].name, a.sparten[0].einnahmen, a.sparten[0].ausgaben, a.sparten[1].summe]).toEqual(['Gesamtverein', 270, 80, 120]);
   });
 
   it('CSV mit allen Abschnitten und Dateiname wie am Handy (D-80)', () => {
     const a = berechne(buchungen(), konten, F({ jahr: '2026' }), ['Fußball'], heute);
     const c = csv(a, konten, mix(a.posten, true), mix(a.posten, false));
     expect(c).toContain('Abschnitt;Bezeichnung;Einnahmen;Spenden;Ausgaben;Wert');
-    expect(c).toContain('Kennzahlen;Gesamt;200,00;100,00;110,00;190,00');
+    expect(c).toContain('Kennzahlen;Gesamt;200,00;70,00;80,00;190,00');
     expect(c).toContain('Kontostand (Ende);Nov;;;;1740,00');
     expect(dateiname(a, 'TSV Musterstadt e.V.', 'csv')).toBe('Finanzauswertung_2026_TSV_Musterstadt_e_V.csv');
     expect(dateiname({ ...a, filter: F() }, 'TSV', 'pdf')).toBe('Finanzauswertung_alle-Jahre_TSV.pdf');

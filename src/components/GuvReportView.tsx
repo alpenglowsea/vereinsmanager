@@ -16,6 +16,12 @@ import {
   Tag
 } from 'lucide-react';
 
+const betrag = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Einnahmen mit „+“; nach Minderungen (Rücklastschrift u. a.) kann die Summe auch negativ sein. */
+const einnahme = (v: number) => (v >= 0 ? `+${betrag(v)} €` : `−${betrag(-v)} €`);
+/** Ausgaben mit „-“; nach Minderungen (Erstattungen) auch positiv. */
+const ausgabe = (v: number) => (v >= 0 ? `-${betrag(v)} €` : `+${betrag(-v)} €`);
+
 interface GuvReportViewProps {
   transactions: Transaction[];
   settings: ClubSettings;
@@ -316,10 +322,10 @@ export const GuvReportView: React.FC<GuvReportViewProps> = ({
                 <div className="flex items-center gap-6">
                   <div className="text-right text-xs hidden sm:block">
                     <div className="text-emerald-600 font-semibold font-mono dark:text-emerald-400">
-                      + {data.income.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                      {einnahme(data.income)}
                     </div>
                     <div className="text-rose-600 font-semibold font-mono dark:text-rose-400">
-                      - {data.expense.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                      {ausgabe(data.expense)}
                     </div>
                   </div>
 
@@ -371,14 +377,14 @@ export const GuvReportView: React.FC<GuvReportViewProps> = ({
                               </div>
 
                               <div className="flex items-center gap-5 text-xs font-mono">
-                                {mainData.income > 0 && (
+                                {mainData.income !== 0 && (
                                   <span className="text-emerald-600 font-semibold dark:text-emerald-400">
-                                    +{mainData.income.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                    {einnahme(mainData.income)}
                                   </span>
                                 )}
-                                {mainData.expense > 0 && (
+                                {mainData.expense !== 0 && (
                                   <span className="text-rose-600 font-semibold dark:text-rose-400">
-                                    -{mainData.expense.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                    {ausgabe(mainData.expense)}
                                   </span>
                                 )}
                                 <span className={`font-bold pl-2 border-l border-slate-300 dark:border-slate-700 ${mainNet >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
@@ -405,14 +411,14 @@ export const GuvReportView: React.FC<GuvReportViewProps> = ({
                                     </div>
 
                                     <div className="flex items-center gap-6 font-mono text-xs">
-                                      {subData.income > 0 && (
+                                      {subData.income !== 0 && (
                                         <span className="text-emerald-600 font-semibold dark:text-emerald-400">
-                                          +{subData.income.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                          {einnahme(subData.income)}
                                         </span>
                                       )}
-                                      {subData.expense > 0 && (
+                                      {subData.expense !== 0 && (
                                         <span className="text-rose-600 font-semibold dark:text-rose-400">
-                                          -{subData.expense.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                                          {ausgabe(subData.expense)}
                                         </span>
                                       )}
                                     </div>

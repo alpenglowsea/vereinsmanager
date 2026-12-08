@@ -508,3 +508,28 @@ export function planeAenderung(
     }),
   };
 }
+
+/**
+ * Art des Kontos einer Buchungszeile: Einnahme- oder Ausgabenkonto laut Nummernkreis (Text „Nummer - Name“), sonst
+ * über die Kontonummer vorn im Kontotext; null, wenn beides nicht im Kontenrahmen steht. Für die Minderung
+ * (Entscheidung Johannes, 7.12.2026): Eine Ausgabe auf einem Einnahmekonto (z. B. Rücklastschrift eines Beitrags)
+ * mindert die Einnahmen, eine Einnahme auf einem Ausgabenkonto (Erstattung) mindert die Ausgaben.
+ */
+export function kontoArt(
+  nummernkreis: string | undefined,
+  konto: string | undefined,
+  struktur: readonly Skr42MainCategory[]
+): 'income' | 'expense' | null {
+  const vorne = (t?: string) => (t || '').split(' - ')[0].trim();
+  const kreis = vorne(nummernkreis);
+  if (kreis) {
+    const m = struktur.find(x => x.code === kreis);
+    if (m) return m.type;
+  }
+  const nr = vorne(konto);
+  if (nr) {
+    const m = struktur.find(x => x.subCategories.some(s => s.code === nr));
+    if (m) return m.type;
+  }
+  return null;
+}

@@ -5,6 +5,8 @@ import { lokalesHeute } from '../utils/mitgliedRegeln';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
+import { textFeld, zahlFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { InventoryItem, InventoryCategory, ClubSettings, InventoryBulkUpdates, Member, MemberInventoryAssignment } from '../types';
 import { INVENTORY_CATEGORIES, CONDITION_OPTIONS } from '../data/inventoryCategories';
 import { StorageService } from '../services/storage';
@@ -446,7 +448,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   }, [departments]);
 
   // Filtered & Searched Inventory
-  const filteredInventory = useMemo(() => {
+  const vorgefilterterBestand = useMemo(() => {
     return inventory.filter(item => {
       // Search
       if (searchQuery.trim()) {
@@ -521,6 +523,28 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       return sortDirection === 'asc' ? comparison : -comparison;
     });
   }, [inventory, searchQuery, selectedDepartment, selectedCategory, selectedCondition, showNeedsInspectionOnly, sortBy, sortDirection]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
+  // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
+  const spaltenFelder = useMemo<SpaltenFeld<InventoryItem>[]>(
+    () => [
+      textFeld<InventoryItem>('itemNumber', 'Inventar-Nr.', i => i.itemNumber),
+      textFeld<InventoryItem>('name', 'Gegenstand', i => i.name),
+      textFeld<InventoryItem>('category', 'Art', i => INVENTORY_CATEGORIES.find(c => c.id === i.category)?.shortLabel ?? 'Sonstiges'),
+      textFeld<InventoryItem>('department', 'Sparte', i => i.department),
+      zahlFeld<InventoryItem>('quantity', 'Menge', i => i.quantity),
+      textFeld<InventoryItem>('location', 'Standort', i => i.location),
+      textFeld<InventoryItem>('condition', 'Zustand', i => CONDITION_OPTIONS.find(c => c.value === i.condition)?.label ?? i.condition),
+      zahlFeld<InventoryItem>('value', 'Stückwert (€)', i => stueckwert(i)),
+      textFeld<InventoryItem>('responsible', 'Zuständig', i => i.responsiblePerson),
+      textFeld<InventoryItem>('responsible', 'Im Einsatz bei', i => i.assignedTo, 'assignedTo'),
+      zahlFeld<InventoryItem>('purchasePrice', 'Einkaufspreis (€)', i => i.purchasePrice),
+      zahlFeld<InventoryItem>('currentValue', 'Zeitwert (€)', i => i.currentValue)
+    ],
+    []
+  );
+  const spaltenfilter = useSpaltenfilter('inventar', vorgefilterterBestand, spaltenFelder);
+  const filteredInventory = spaltenfilter.zeilen;
 
   // Paginated Inventory slice
   const paginatedInventory = useMemo(() => {
@@ -1024,6 +1048,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
+      {/* Spaltenfilter: auch sichtbar, wenn er alles ausblendet (sonst käme man nicht mehr an die Spaltenköpfe) */}
+      <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredInventory.length} />
+
       {/* Main Content: Table or Cards */}
       {filteredInventory.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-2xs dark:bg-slate-900 dark:border-slate-800">
@@ -1105,7 +1132,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer dark:text-blue-400 dark:border-slate-700"
                     />
                   </th>
-                  {visibleColumnOrder.map(key => inventoryHeaderDefs[key])}
+                  {visibleColumnOrder.map(key => mitFilter(inventoryHeaderDefs[key], spaltenfilter.knopf(key)))}
                   <th
                     style={{ width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH }}
                     className="py-3.5 px-4 text-right sticky top-0 z-10 bg-slate-50/80 border-b border-slate-200 dark:bg-slate-800/80 dark:border-slate-800"

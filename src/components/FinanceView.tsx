@@ -2,6 +2,8 @@ import { sammelHinweis, SammelBericht } from '../utils/buchungSammel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
+import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import {
   Transaction,
   TransactionSplit,
@@ -64,6 +66,12 @@ export type TransactionSortField =
 // Feste Breiten für Auswahl-Kästchen- und Aktionsspalte — die übrigen sind
 // nur ein sinnvoller Startwert; nach dem ersten Ziehen bzw. Doppelklick
 // merkt sich der Browser die eigene Wahl (siehe useResizableColumns).
+/** Für den Spaltenfilter: aufgeteilte Buchungen liefern je Teil einen Wert, sonst die Buchung einen. */
+const istGeteilt = (t: Transaction) => !!(t.isSplit && t.splits && t.splits.length > 0);
+function jeTeil<R>(t: Transaction, f: (x: Transaction | TransactionSplit) => R): R[] {
+  return istGeteilt(t) ? t.splits!.map(f) : [f(t)];
+}
+
 const CHECKBOX_COL_WIDTH = 40;
 const ACTION_COL_WIDTH = 90;
 const DEFAULT_TRANSACTION_COLUMN_WIDTHS: ColumnWidths = {
@@ -528,7 +536,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const years = Array.from(new Set(transactions.map(t => t.date.substring(0, 4)))).sort().reverse();
 
   // Filtered transactions
-  const filteredTransactions = useMemo(() => {
+  const vorgefilterteBuchungen = useMemo(() => {
     return transactions.filter(t => {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -566,6 +574,33 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       return true;
     });
   }, [transactions, searchQuery, selectedAccountId, selectedSphere, selectedType, receiptFilter, selectedYear]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
+  // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
+  const spaltenFelder = useMemo<SpaltenFeld<Transaction>[]>(
+    () => [
+      datumFeld<Transaction>('date', 'Datum', t => t.date),
+      textFeld<Transaction>('documentNumber', 'Beleg-Nr.', t => t.documentNumber),
+      textFeld<Transaction>('partner', 'Zahlungspartner', t => t.partner),
+      textFeld<Transaction>('partner', 'Buchungstext', t => t.bookingText, 'bookingText'),
+      textFeld<Transaction>('sphere', 'Steuer-Sphäre', t => jeTeil(t, x => TAX_SPHERES[(x.sphere || t.sphere) as TaxSphere]?.name ?? (x.sphere || t.sphere))),
+      textFeld<Transaction>('category', 'Kategorie', t => (istGeteilt(t) ? t.splits!.map(s => s.subCategory || s.category) : [t.category])),
+      textFeld<Transaction>('receipt', 'Beleg', t => (t.receipt ? 'mit Beleg' : 'ohne Beleg')),
+      zahlFeld<Transaction>('amount', 'Betrag (€, Ausgaben negativ)', t => t.amount),
+      textFeld<Transaction>('department', 'Sparte', t => jeTeil(t, x => x.department || 'Gesamtverein')),
+      textFeld<Transaction>('notes', 'Notizen', t => t.notes),
+      textFeld<Transaction>('txType', 'Buchungsart', t => {
+        const art = t.type || (t.amount < 0 ? 'expense' : 'income');
+        return art === 'income' ? 'Einnahme' : art === 'expense' ? 'Ausgabe' : 'Umbuchung';
+      }),
+      textFeld<Transaction>('skr42', 'Nummernkreis', t => jeTeil(t, x => x.mainCategory || t.mainCategory), 'nummernkreis'),
+      textFeld<Transaction>('skr42', 'Konto', t => jeTeil(t, x => x.subCategory || x.skrAccount), 'konto'),
+      textFeld<Transaction>('vatRate', 'Steuersatz', t => jeTeil(t, x => `${x.vatRate ?? 0} %`))
+    ],
+    []
+  );
+  const spaltenfilter = useSpaltenfilter('buchungen', vorgefilterteBuchungen, spaltenFelder);
+  const filteredTransactions = spaltenfilter.zeilen;
 
   const accMap = useMemo(() => new Map<string, FinancialAccount>(accounts.map(a => [a.id, a])), [accounts]);
 
@@ -1093,6 +1128,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           onAlleAuswaehlen={handleSelectAllFiltered}
           onAuswahlAufheben={handleClearSelection}
         />
+        {spaltenfilter.aktiv && (
+          <div className="px-3 pt-3">
+            <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredTransactions.length} />
+          </div>
+        )}
         <div className="overflow-auto max-h-[65vh]">
           <table
             ref={tableRef}
@@ -1135,7 +1175,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer dark:text-blue-400 dark:border-slate-700"
                   />
                 </th>
-                {visibleColumnOrder.map(key => financeHeaderDefs[key])}
+                {visibleColumnOrder.map(key => mitFilter(financeHeaderDefs[key], spaltenfilter.knopf(key)))}
                 <th
                   style={{ width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH }}
                   className="px-4 py-3 text-right sticky top-0 z-10 bg-slate-50 border-b border-slate-200 dark:bg-slate-800 dark:border-slate-800"

@@ -65,6 +65,19 @@ class BerichteTest {
         assertBetrag("-65", e.ergebnis)
     }
 
+    @Test fun ruecklastschriftMindertDieEinnahmen() {
+        val e = Berichte.euer(listOf(
+            buchung("1", "2026-03-01", "100", haupt = beitrag, konto = "40000 - Echte Mitgliedsbeiträge", skr = "40000"),
+            buchung("2", "2026-03-09", "-100", art = "expense", haupt = beitrag, konto = "40000 - Echte Mitgliedsbeiträge", skr = "40000"),
+            buchung("3", "2026-03-09", "-5", art = "expense", haupt = "", konto = "Ohne Kontenrahmen"),
+        ), "2026")
+        assertBetrag("0", e.einnahmen)
+        assertBetrag("5", e.ausgaben)
+        assertBetrag("-5", e.ergebnis)
+        val k = e.sphaeren.first { it.id == "ideell" }.nummernkreise.first { it.code == "40000" }.konten.single()
+        assertBetrag("0", k.einnahmen); assertBetrag("0", k.ausgaben); assertEquals(2, k.anzahl)
+    }
+
     @Test fun aufgeteilteBuchungWirdTeilFuerTeilGezaehlt() {
         val e = Berichte.euer(listOf(
             buchung(

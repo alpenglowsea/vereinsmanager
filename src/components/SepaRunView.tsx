@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { useSpaltenfilter, SpaltenfilterHinweis } from './SpaltenFilter';
+import { textFeld, zahlFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import {
   Member,
   ClubSettings,
@@ -172,7 +174,7 @@ export const SepaRunView: React.FC<SepaRunViewProps> = ({
   }, []);
 
   // Filtered Items in UI Table
-  const filteredItems = useMemo(() => {
+  const vorgefilterteLastschriften = useMemo(() => {
     return items.filter(item => {
       // Search
       const matchSearch =
@@ -194,6 +196,25 @@ export const SepaRunView: React.FC<SepaRunViewProps> = ({
       return matchSearch && matchDept && matchValidity;
     });
   }, [items, searchQuery, selectedDepartment, validityFilter]);
+
+  // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt; gilt nach Suche und Filtern oben.
+  const spaltenFelder = useMemo<SpaltenFeld<SepaCollectionItem>[]>(
+    () => [
+      textFeld<SepaCollectionItem>('mitglied', 'Mitglied', i => i.memberName),
+      textFeld<SepaCollectionItem>('mitglied', 'Kontoinhaber', i => i.accountHolder, 'kontoinhaber'),
+      textFeld<SepaCollectionItem>('sparte', 'Sparte', i => i.department),
+      textFeld<SepaCollectionItem>('zahlweise', 'Zahlungsweise', i =>
+        i.feePeriod === 'monthly' ? 'Monatlich' : i.feePeriod === 'quarterly' ? 'Quartal' : i.feePeriod === 'half_yearly' ? 'Halbjährlich' : 'Jährlich'
+      ),
+      textFeld<SepaCollectionItem>('iban', 'IBAN', i => i.iban),
+      textFeld<SepaCollectionItem>('iban', 'Mandatsreferenz', i => i.mandateReference, 'mandat'),
+      zahlFeld<SepaCollectionItem>('betrag', 'Betrag (€)', i => i.amount),
+      textFeld<SepaCollectionItem>('status', 'Status', i => (i.isValid ? 'gültig' : 'ungültig'))
+    ],
+    []
+  );
+  const spaltenfilter = useSpaltenfilter('sepa', vorgefilterteLastschriften, spaltenFelder);
+  const filteredItems = spaltenfilter.zeilen;
 
   // Aggregated Stats
   const stats = useMemo(() => {
@@ -915,6 +936,12 @@ export const SepaRunView: React.FC<SepaRunViewProps> = ({
               </div>
             </div>
 
+            {/* Spaltenfilter: auch sichtbar, wenn er alles ausblendet (sonst käme man nicht mehr an die Spaltenköpfe) */}
+            {spaltenfilter.aktiv && (
+              <div className="mb-2">
+                <SpaltenfilterHinweis filter={spaltenfilter} anzahl={filteredItems.length} />
+              </div>
+            )}
             {/* Table */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
@@ -928,12 +955,24 @@ export const SepaRunView: React.FC<SepaRunViewProps> = ({
                         className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-700 dark:text-blue-400"
                       />
                     </th>
-                    <th className="py-3 px-3">Mitglied</th>
-                    <th className="py-3 px-3">Sparte</th>
-                    <th className="py-3 px-3">Zahlungsweise & Fälligkeit</th>
-                    <th className="py-3 px-3">IBAN & Mandat</th>
-                    <th className="py-3 px-3 text-right">Betrag (€)</th>
-                    <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Mitglied{spaltenfilter.knopf('mitglied')}</span>
+</th>
+                    <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Sparte{spaltenfilter.knopf('sparte')}</span>
+</th>
+                    <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">Zahlungsweise & Fälligkeit{spaltenfilter.knopf('zahlweise')}</span>
+</th>
+                    <th className="py-3 px-3">
+<span className="inline-flex items-center gap-1">IBAN & Mandat{spaltenfilter.knopf('iban')}</span>
+</th>
+                    <th className="py-3 px-3 text-right">
+<span className="inline-flex items-center gap-1 justify-end">Betrag (€){spaltenfilter.knopf('betrag')}</span>
+</th>
+                    <th className="py-3 px-4 text-center">
+<span className="inline-flex items-center gap-1 justify-center">Status{spaltenfilter.knopf('status')}</span>
+</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

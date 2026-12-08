@@ -251,12 +251,15 @@ object Dashboard {
         val kontenAnzahl: Int, val liquiditaet: BigDecimal, val jahr: String, val euer: Euer, val monate: List<MonatsSumme>, val letzte: List<Buchung>,
     )
 
-    fun finanzen(konten: List<Konto>, buchungen: List<Buchung>, heute: LocalDate, spendenkreis: String = de.vereinsmanager.core.skr42.Skr42.SPENDEN_HAUPTKONTO_CODE): FinanzDaten {
+    fun finanzen(
+        konten: List<Konto>, buchungen: List<Buchung>, heute: LocalDate, spendenkreis: String = de.vereinsmanager.core.skr42.Skr42.SPENDEN_HAUPTKONTO_CODE,
+        struktur: List<de.vereinsmanager.core.skr42.Skr42Main> = de.vereinsmanager.core.skr42.Skr42.standard,
+    ): FinanzDaten {
         val jahr = heute.year.toString()
         val staende = Finance.kontostaende(konten, buchungen)
-        val aus = Finanzauswertung.berechne(buchungen, konten, AuswFilter(jahr = jahr), emptyList(), heute, spendenkreis)
+        val aus = Finanzauswertung.berechne(buchungen, konten, AuswFilter(jahr = jahr), emptyList(), heute, spendenkreis, struktur)
         val letzte = buchungen.sortedWith(compareByDescending<Buchung> { it.datum }.thenByDescending { it.id }).take(5)
-        return FinanzDaten(konten.size, Finance.gesamtLiquiditaet(staende), jahr, Berichte.euer(buchungen, jahr), aus.monate, letzte)
+        return FinanzDaten(konten.size, Finance.gesamtLiquiditaet(staende), jahr, Berichte.euer(buchungen, jahr, struktur), aus.monate, letzte)
     }
 
     data class SepaDaten(val aktive: Int, val sepa: Int, val unvollstaendig: Int, val glaeubigerId: String, val jahresSoll: BigDecimal)

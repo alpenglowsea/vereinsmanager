@@ -1,6 +1,7 @@
 package de.vereinsmanager.core.finance
 
 import de.vereinsmanager.core.donation.Zeichnung
+import de.vereinsmanager.core.skr42.Skr42
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -42,15 +43,39 @@ class FinanzauswertungTest {
     @Test fun kennzahlenEinJahrOhneUmbuchungen() {
         val a = Finanzauswertung.berechne(buchungen, konten, AuswFilter(jahr = "2026"), listOf("Fußball"), heute)
         assertEquals(d("200"), a.kennzahlen.einnahmen)
-        assertEquals(d("100"), a.kennzahlen.spenden)
-        assertEquals(d("110"), a.kennzahlen.ausgaben)
+        // Rückerstattung auf dem Spenden-Nummernkreis mindert die Spenden (Minderung, 7.12.2026); der Saldo bleibt gleich
+        assertEquals(d("70"), a.kennzahlen.spenden)
+        assertEquals(d("80"), a.kennzahlen.ausgaben)
         assertEquals(d("190"), a.kennzahlen.saldo)
     }
 
-    @Test fun ausgabeAufSpendenkontoIstKeineSpende() {
+    @Test fun ausgabeAufSpendenkontoMindertDieSpenden() {
         val p = Finanzauswertung.posten(buchungen, AuswFilter(jahr = "2026"))
         val rueck = p.single { it.konto == "Rückerstattung" }
-        assertTrue(rueck.ausgabe); assertFalse(rueck.spende)
+        assertFalse(rueck.ausgabe); assertTrue(rueck.spende); assertEquals(d("-30"), rueck.betrag)
+    }
+
+    @Test fun ruecklastschriftMindertEinnahmenErstattungMindertAusgaben() {
+        val x = listOf(
+            b("2026-05-01", "100", nk = "40000 - Mitgliedsbeiträge", kontoName = "40000 - Beiträge"),
+            b("2026-05-09", "-100", nk = "40000 - Mitgliedsbeiträge", kontoName = "40000 - Beiträge"),
+            b("2026-05-10", "-50", nk = "", kontoName = "Ohne Kontenrahmen"),          // unbekannt: Buchungsart entscheidet
+            b("2026-05-11", "20", nk = "", kontoName = "Ohne Kontenrahmen 2"),
+        )
+        val k = Finanzauswertung.kennzahlen(Finanzauswertung.posten(x, AuswFilter()))
+        assertEquals(d("20"), k.einnahmen); assertEquals(d("50"), k.ausgaben); assertEquals(d("-30"), k.saldo)
+        val aus = Skr42.standard.first { it.type == "expense" }
+        val y = listOf(b("2026-05-01", "-80", nk = "${aus.code} - ${aus.name}"), b("2026-05-02", "30", nk = "${aus.code} - ${aus.name}"))
+        val k2 = Finanzauswertung.kennzahlen(Finanzauswertung.posten(y, AuswFilter()))
+        assertEquals(d("0"), k2.einnahmen); assertEquals(d("50"), k2.ausgaben)
+        // ein Konto, das nach der Minderung bei null steht, fehlt im Kreisdiagramm
+        assertTrue(Finanzauswertung.mix(Finanzauswertung.posten(x.take(2), AuswFilter()), true).isEmpty())
+    }
+
+    @Test fun teilOhneSparteIstGesamtverein() {
+        val x = b("2026-04-01", "-100", sparte = "Fußball", teile = listOf(t("60", sparte = "Fußball"), t("40", sparte = "")))
+        val s = Finanzauswertung.sparten(Finanzauswertung.posten(listOf(x), AuswFilter()), listOf("Fußball"))
+        assertEquals(d("100"), s[0].ausgaben); assertEquals(d("60"), s[1].ausgaben)
     }
 
     @Test fun alleJahreFasstGleicheMonateZusammen() {
@@ -117,7 +142,7 @@ class FinanzauswertungTest {
         assertTrue(Finanzauswertung.mix(a.posten, true, "Chor").isEmpty())
         assertEquals(d("80"), Finanzauswertung.mix(a.posten, false, "Fußball").single().wert)
         val s = a.sparten
-        assertEquals("Gesamtverein", s[0].name); assertEquals(d("300"), s[0].einnahmen); assertEquals(d("110"), s[0].ausgaben)
+        assertEquals("Gesamtverein", s[0].name); assertEquals(d("270"), s[0].einnahmen); assertEquals(d("80"), s[0].ausgaben)
         assertEquals(d("120"), s[1].summe)
     }
 
@@ -125,7 +150,7 @@ class FinanzauswertungTest {
         val a = Finanzauswertung.berechne(buchungen, konten, AuswFilter(jahr = "2026"), listOf("Fußball"), heute)
         val c = Finanzauswertung.csv(a, konten, Finanzauswertung.mix(a.posten, true), Finanzauswertung.mix(a.posten, false))
         assertTrue(c.contains("Abschnitt;Bezeichnung;Einnahmen;Spenden;Ausgaben;Wert"))
-        assertTrue(c.contains("Kennzahlen;Gesamt;200,00;100,00;110,00;190,00"))
+        assertTrue(c.contains("Kennzahlen;Gesamt;200,00;70,00;80,00;190,00"))
         assertTrue(c.contains("Kontostand (Ende);Nov;;;;1740,00"))
         assertEquals("Finanzauswertung_2026.csv", Finanzauswertung.dateiname(a, "csv"))
         assertEquals("Finanzauswertung_alle-Jahre.pdf", Finanzauswertung.dateiname(a.copy(filter = AuswFilter()), "pdf"))

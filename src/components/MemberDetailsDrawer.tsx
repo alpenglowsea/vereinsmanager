@@ -36,6 +36,7 @@ import { MemberUnterlagen } from './MemberUnterlagen';
 import { unterlagenVon } from '../utils/unterlagen';
 import { lokalesHeute } from '../utils/mitgliedRegeln';
 import { leseArten, artName } from '../utils/mitgliedsarten';
+import { protokollAnzeige } from '../utils/protokollWerte';
 import { bestaetige } from '../utils/dialoge'; import { ausgebbar } from '../utils/inventarRegeln';
 
 interface MemberDetailsDrawerProps {
@@ -937,9 +938,9 @@ export const MemberDetailsDrawer: React.FC<MemberDetailsDrawerProps> = ({
                             {log.changes.map((ch, idx) => (
                               <div key={idx} className="flex items-center gap-2">
                                 <span className="font-semibold text-slate-700 min-w-28 text-[11px] dark:text-slate-200">{ch.label}:</span>
-                                <span className="line-through text-rose-500 truncate max-w-[120px] text-[11px]">{String(ch.oldValue || '–')}</span>
+                                <span className="line-through text-rose-500 truncate max-w-[120px] text-[11px]">{protokollAnzeige(ch.field, ch.oldValue, leseArten(settings?.membershipTypes))}</span>
                                 <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span className="font-medium text-emerald-600 truncate max-w-[120px] text-[11px] dark:text-emerald-400">{String(ch.newValue || '–')}</span>
+                                <span className="font-medium text-emerald-600 truncate max-w-[120px] text-[11px] dark:text-emerald-400">{protokollAnzeige(ch.field, ch.newValue, leseArten(settings?.membershipTypes))}</span>
                               </div>
                             ))}
                           </div>

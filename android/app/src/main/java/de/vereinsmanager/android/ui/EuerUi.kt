@@ -61,7 +61,7 @@ fun EuerScreen(model: AppModel, modifier: Modifier = Modifier) {
     var offen by remember { mutableStateOf(setOf<String>()) }
     var info by remember { mutableStateOf<String?>(null) }
     val exporter = rememberExporter(model) { info = it }
-    val euer = remember(model.buchungen, gewaehlt) { Berichte.euer(model.buchungen, gewaehlt) }
+    val euer = remember(model.buchungen, gewaehlt, model.kontenrahmen) { Berichte.euer(model.buchungen, gewaehlt, model.kontenrahmen) }
     val sc = MaterialTheme.colorScheme
 
     Column(modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {

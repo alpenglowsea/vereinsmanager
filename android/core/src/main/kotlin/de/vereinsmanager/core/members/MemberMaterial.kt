@@ -219,15 +219,19 @@ object MemberHistory {
     }
 
     /** Protokolleinträge des Mitglieds, neueste zuerst (Abweichung vom Desktop, der sie in Speicherreihenfolge zeigt). */
-    fun fuer(store: DocumentStore, memberId: String): List<VerlaufEintrag> =
-        store.all(MemberStore.LOG).filter { t(it, "memberId") == memberId }.map { l ->
+    fun fuer(store: DocumentStore, memberId: String): List<VerlaufEintrag> {
+        val arten = Mitgliedsarten.lesen(store)
+        return store.all(MemberStore.LOG).filter { t(it, "memberId") == memberId }.map { l ->
             VerlaufEintrag(
                 t(l, "id"), t(l, "summary"), t(l, "timestamp"), t(l, "author"),
                 (l["changes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map {
-                    Triple(t(it, "label"), wert(it["oldValue"]), wert(it["newValue"]))
+                    // Kennungen älterer Einträge auf Deutsch (z. B. „active“ → „Aktiv“)
+                    val feld = t(it, "field")
+                    Triple(t(it, "label"), MemberAudit.lesbar(feld, wert(it["oldValue"]), arten), MemberAudit.lesbar(feld, wert(it["newValue"]), arten))
                 },
             )
         }.sortedByDescending { it.timestamp }
+    }
 
     private val FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm:ss")
 
