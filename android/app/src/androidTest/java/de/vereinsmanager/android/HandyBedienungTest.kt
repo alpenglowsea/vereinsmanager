@@ -178,10 +178,33 @@ class HandyBedienungTest {
     private fun tippe(text: String, scrollen: Boolean = true) {
         val knopf = hasText(text) and hasClickAction()
         warteBis("Knopf „$text“") { regel.onAllNodes(knopf).fetchSemanticsNodes().isNotEmpty() }
+        val inListe = scrollen && regel.onAllNodes(knopf and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()
         val n = regel.onAllNodes(knopf)[0]
-        if (scrollen && regel.onAllNodes(knopf and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) n.performScrollTo()
-        n.performClick()
+        stillstand(n, inListe)
+        n.assertIsDisplayed().performClick()
         regel.waitForIdle()
+    }
+
+    /**
+     * Wartet, bis [n] seinen Platz nicht mehr ändert. Nach dem Tippen klappt die Tastatur auf und verkleinert die Seite; davon
+     * weiß Compose nichts und meldet schon „fertig“. Ein Tipp in diesem Augenblick geht daneben, weil der Knopf noch wandert.
+     */
+    private fun stillstand(n: SemanticsNodeInteraction, scrollen: Boolean) {
+        var vorher: Any? = null
+        var gleich = 0
+        val bis = System.currentTimeMillis() + FRIST
+        while (gleich < 3) {
+            if (System.currentTimeMillis() > bis) {
+                bild("unruhig-${System.currentTimeMillis()}")
+                throw AssertionError("Die Seite kommt nicht zur Ruhe")
+            }
+            if (scrollen) n.performScrollTo()
+            regel.waitForIdle()
+            val jetzt = n.fetchSemanticsNode().boundsInRoot
+            gleich = if (jetzt == vorher) gleich + 1 else 0
+            vorher = jetzt
+            Thread.sleep(250)
+        }
     }
 
     private fun feld(beschriftung: String, nr: Int = 0): SemanticsNodeInteraction =
