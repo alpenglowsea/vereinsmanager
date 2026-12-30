@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -125,7 +127,7 @@ class HandyBedienungTest {
         schreibe("Zahlungspartner *", "Agent Handy Splitt")
         tippe("Weiter")
         regel.onNode(isToggleable()).performScrollTo().performClick()
-        feld("Teilbetrag (€)", 0).performScrollTo().performTextReplacement("60,50")
+        schreibe("Teilbetrag (€)", "60,50")
         bild("splitt")
         tippe("Speichern")
         val b = warteAufDaten("Splittbuchung") { s -> Finance.buchungen(s).firstOrNull { it.text == "Agentensplitt Handy" } }
@@ -180,31 +182,40 @@ class HandyBedienungTest {
         warteBis("Knopf „$text“") { regel.onAllNodes(knopf).fetchSemanticsNodes().isNotEmpty() }
         val inListe = scrollen && regel.onAllNodes(knopf and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()
         val n = regel.onAllNodes(knopf)[0]
-        stillstand(n, inListe)
-        n.assertIsDisplayed().performClick()
+        stillstand(n, text, inListe)
+        n.performClick()
         regel.waitForIdle()
     }
 
     /**
-     * Wartet, bis [n] seinen Platz nicht mehr ändert. Nach dem Tippen klappt die Tastatur auf und verkleinert die Seite; davon
-     * weiß Compose nichts und meldet schon „fertig“. Ein Tipp in diesem Augenblick geht daneben, weil der Knopf noch wandert.
+     * Wartet, bis [n] zu sehen ist und sich gut eine Sekunde lang nicht bewegt. Nach dem Tippen klappt die Tastatur auf und
+     * verkleinert die Seite; davon weiß Compose nichts und meldet schon „fertig“. Ein Tipp in diesem Augenblick geht daneben.
      */
-    private fun stillstand(n: SemanticsNodeInteraction, scrollen: Boolean) {
+    private fun stillstand(n: SemanticsNodeInteraction, was: String, scrollen: Boolean) {
         var vorher: Any? = null
-        var gleich = 0
+        var ruhig = 0
         val bis = System.currentTimeMillis() + FRIST
-        while (gleich < 3) {
+        while (ruhig < 5) {
             if (System.currentTimeMillis() > bis) {
-                bild("unruhig-${System.currentTimeMillis()}")
-                throw AssertionError("Die Seite kommt nicht zur Ruhe")
+                bild("verdeckt-${System.currentTimeMillis()}")
+                throw AssertionError("Knopf „$was“ ist nach ${FRIST / 1000} Sekunden verdeckt oder in Bewegung (Tastatur offen: ${tastaturOffen()})")
             }
             if (scrollen) n.performScrollTo()
             regel.waitForIdle()
-            val jetzt = n.fetchSemanticsNode().boundsInRoot
-            gleich = if (jetzt == vorher) gleich + 1 else 0
+            val jetzt = n.fetchSemanticsNode().positionInRoot
+            val sichtbar = try { n.assertIsDisplayed(); true } catch (e: AssertionError) { false }
+            ruhig = if (sichtbar && jetzt == vorher) ruhig + 1 else 0
             vorher = jetzt
             Thread.sleep(250)
         }
+    }
+
+    private fun tastaturOffen(): Boolean {
+        var offen = false
+        szene.onActivity { a ->
+            offen = ViewCompat.getRootWindowInsets(a.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        return offen
     }
 
     private fun feld(beschriftung: String, nr: Int = 0): SemanticsNodeInteraction =
@@ -212,6 +223,9 @@ class HandyBedienungTest {
 
     private fun schreibe(beschriftung: String, wert: String) {
         feld(beschriftung).performScrollTo().performTextReplacement(wert)
+        // Die Tastatur kommt verzögert, beim ersten Mal um Sekunden. Erst weiter, wenn sie da ist; ohne Bildschirmtastatur geht es nach der Wartezeit weiter.
+        val bis = System.currentTimeMillis() + 10_000
+        while (!tastaturOffen() && System.currentTimeMillis() < bis) Thread.sleep(200)
         regel.waitForIdle()
     }
 
