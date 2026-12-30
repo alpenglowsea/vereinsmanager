@@ -1,0 +1,88 @@
+# Prüfagent für die Handy-App (Wunsch Johannes, 30.12.2026)
+#
+# Läuft NUR auf Knopfdruck: GitHub → Actions → „Handy-App prüfen“ → „Run workflow“.
+# Ein Push löst nichts aus. Es entsteht kein Release, und es werden keine
+# Zugangsdaten gebraucht (gebaut wird die Entwicklungsfassung).
+#
+#   1. Rechentests der Handy-App (:core:test)
+#   2. App übersetzen
+#   3. App in einem Android-Emulator mit dem Testverein bedienen
+#      (android/app/src/androidTest/.../HandyBedienungTest.kt)
+#
+# Fehler stehen als rote Hinweise auf der Seite des Laufs, die Bilder hängen
+# unten unter „Artifacts“ (sieben Tage).
+name: "Handy-App prüfen"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  handy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Rechentests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :core:test
+
+      - name: App und Bedienprüfung übersetzen
+        id: bau
+        if: ${{ !cancelled() }}
+        run: |
+          chmod +x gradlew
+          mkdir -p app/src/androidTest/assets
+          cp ../testdaten/Testverein.json app/src/androidTest/assets/
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/bau.txt"
+
+      # Ohne diese Freigabe läuft der Emulator ohne Hardware-Beschleunigung und braucht ein Vielfaches der Zeit.
+      - name: Emulator beschleunigen
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: App im Emulator bedienen
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.testverein=ja
+
+      - name: Ergebnis zusammenfassen
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: python3 pruefagent/handy_bericht.py "$RUNNER_TEMP/bau.txt"
+
+      - name: Bilder und Berichte anhängen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: handy-pruefung
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            android/app/build/outputs/connected_android_test_additional_output/**/*.png
+            android/app/build/reports/androidTests/**
+            android/core/build/reports/tests/**

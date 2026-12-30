@@ -1820,6 +1820,8 @@ export default function App() {
                 onDeleteInvoice={handleDeleteInvoice}
                 onBulkDeleteInvoices={handleBulkDeleteInvoices}
                 onOpenTemplateConfig={() => setInvoiceTemplateModalOpen(true)}
+                contacts={contacts}
+                onCreateContact={name => handleQuickCreateContact(name, 'sponsor')}
                 />
             )}
 
@@ -1841,6 +1843,8 @@ export default function App() {
                 onOpenCreateModal={handleOpenCreateDonation}
                 onEditReceipt={handleEditDonationReceipt}
                 onDeleteReceipt={handleDeleteDonationReceipt}
+                contacts={contacts}
+                onCreateContact={name => handleQuickCreateContact(name, 'donor')}
                 onViewDocument={(doc) => setDocViewerItem(doc)}
                 />
             )}

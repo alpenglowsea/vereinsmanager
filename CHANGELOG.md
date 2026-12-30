@@ -176,6 +176,25 @@ nimmt auf. Regeln in `src/utils/antragRegeln.ts`, PDF-Aufbau in
   nicht mehr geschrieben; in älteren Dateien überlesen. Die Datenbank
   entfernt die beiden Bereiche samt Inhalt beim ersten Start (Version 10).
 
+### Prüfagent, Splittbuchung, „+ Kontakt“ bei Rechnungen und Spenden (30.12.2026)
+
+- **Splittbuchung am Desktop:** „Als Splittbuchung aufteilen“ übernimmt jetzt in Teil 1, was im Fenster schon gewählt
+  ist (Betrag, Buchungstext, Sphäre, Sparte, Nummernkreis, Konto, Umsatzsteuer), wie am Handy. Vorher stand dort die
+  Vorgabe vom Öffnen des Fensters (50000/50010), auch nach dem Wechsel auf „Einnahme“. Schon bearbeitete Teile bleiben
+  beim Hin- und Herschalten stehen.
+- **„+ Kontakt“ in Rechnungs- und Spendentabelle** (Wunsch Johannes): dasselbe Schildchen wie in der Buchungstabelle
+  („Kontakt“ bzw. Knopf „+ Kontakt“), vorgewählt als Sponsor (Rechnung, wie bei Einnahmen) bzw. Spender. Alle drei
+  Tabellen nutzen denselben Baustein `components/KontaktSchild.tsx`. Am Handy steht „Als Kontakt anlegen“ jetzt auch im
+  Rechnungs- und Spendenformular, wie bisher schon im Buchungsformular.
+- **Privatpersonen als Kontakt erkannt:** Der Desktop speichert sie als „Herr Vorname Nachname“; „+ Kontakt“ blieb
+  deshalb nach dem Anlegen stehen. Verglichen wird jetzt auch „Vorname Nachname“ (`findeKontakt`, Handy
+  `Kontakte.bekannt`).
+- **Prüfagent:** Der Ordner `pruefagent/` bedient die gebaute Desktop-App in Chrome mit dem Testverein
+  (`node pruefagent/lauf.mjs`, acht Bedienprüfungen). Für die Handy-App gibt es auf GitHub unter Actions den Ablauf
+  „Handy-App prüfen“ (nur auf Knopfdruck): Rechentests, Übersetzen und Bedienung im Emulator. Beschreibung:
+  `pruefagent/README.md`.
+- Tests: Desktop +2 (597).
+
 ### Kontenrahmen: anpassen, ausblenden, am Handy anlegen; in der Datenbank statt im Browserspeicher
 
 Version **2.1.0** (neue Funktionen; Desktop und Handy).

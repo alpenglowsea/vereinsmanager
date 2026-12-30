@@ -174,10 +174,15 @@ object Kontakte {
         }
     }
 
-    /** Ist der Name schon als Kontakt (Anzeigename oder Firma) bekannt? Ohne Rücksicht auf Groß-/Kleinschreibung. */
+    /**
+     * Ist der Name schon als Kontakt bekannt (Anzeigename, Firma oder „Vorname Nachname“ ohne Anrede)? Ohne Rücksicht auf
+     * Groß-/Kleinschreibung; wie `findeKontakt` am Desktop.
+     */
     fun bekannt(kontakte: List<Kontakt>, name: String): Boolean {
         val n = name.trim()
-        return n.isNotEmpty() && kontakte.any { it.anzeigeName.trim().equals(n, ignoreCase = true) || it.firma.trim().equals(n, ignoreCase = true) }
+        return n.isNotEmpty() && kontakte.any { k ->
+            listOf(k.anzeigeName, k.firma, "${k.vorname} ${k.nachname}").any { it.trim().equals(n, ignoreCase = true) }
+        }
     }
 
     fun von(k: Kontakt): KontaktForm {

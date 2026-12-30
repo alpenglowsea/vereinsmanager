@@ -258,6 +258,10 @@ class KontakteTest {
         assertTrue(Kontakte.bekannt(Kontakte.alle(s), "anna maria schulz "))
         assertFalse(Kontakte.bekannt(Kontakte.alle(s), "Anna"))
         assertFalse(Kontakte.bekannt(Kontakte.alle(s), "  "))
+        // mit Anrede gespeichert (so legt der Desktop an), ohne Anrede gesucht
+        val mitAnrede = Kontakte.speichern(s, Kontakte.mitName(Kontakte.neu(s, "donor"), "natural", "Karl Huber").copy(anrede = "Herr"))
+        assertEquals("Herr Karl Huber", mitAnrede.anzeigeName)
+        assertTrue(Kontakte.bekannt(Kontakte.alle(s), "Karl Huber"))
     }
 }
 

@@ -2,9 +2,11 @@ import { vergleicheDatumDannNummer, vergleicheNummerDannDatum } from '../utils/s
 import React, { useState, useMemo, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { KontaktSchild } from './KontaktSchild';
 import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
 import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import {
+  ClubContact,
   DonationReceipt,
   ClubSettings,
   ClubDocument
@@ -131,6 +133,9 @@ interface DonationsViewProps {
   /** `buchungMitLoeschen`: die verknüpfte Buchung ebenfalls löschen (D-39). */
   onDeleteReceipt: (id: string, buchungMitLoeschen?: boolean) => void;
   onViewDocument?: (doc: ClubDocument) => void;
+  contacts?: ClubContact[];
+  /** „+ Kontakt“ neben dem Spender, wie in der Buchungstabelle. */
+  onCreateContact?: (name: string) => void;
 }
 
 export const DonationsView: React.FC<DonationsViewProps> = ({
@@ -141,6 +146,8 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
   onEditReceipt,
   onDeleteReceipt,
   onViewDocument,
+  contacts = [],
+  onCreateContact,
 }) => {
   /**
    * Klick auf einen ändernden Knopf. Ohne Schreibrecht wird nicht die
@@ -981,13 +988,14 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
                           ),
                           donor: (
                             <td key="donor" data-col-content="donor" className="py-3 px-4 overflow-hidden">
-                              <div className="font-bold text-slate-900 flex items-center gap-1.5 dark:text-white">
+                              <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap dark:text-white">
                                 {receipt.donorType === 'member' ? (
                                   <span className="p-0.5 bg-emerald-100 text-emerald-800 rounded text-3xs font-semibold px-1 dark:bg-emerald-900/40 dark:text-emerald-200">Mitglied</span>
                                 ) : (
                                   <span className="p-0.5 bg-slate-100 text-slate-700 rounded text-3xs font-semibold px-1 dark:bg-slate-700 dark:text-slate-200">Extern</span>
                                 )}
                                 <span>{receipt.donorName}</span>
+                                <KontaktSchild name={receipt.donorName} contacts={contacts} onAnlegen={onCreateContact} />
                               </div>
                               <div className="text-2xs text-slate-500 mt-0.5 dark:text-slate-400">
                                 {receipt.donorAddress.street} {receipt.donorAddress.houseNumber}, {receipt.donorAddress.zip} {receipt.donorAddress.city}

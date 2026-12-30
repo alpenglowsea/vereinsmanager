@@ -350,6 +350,7 @@ fun SpendeFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier:
                         OutlinedButton(onClick = { mitgliedWahl = true }) { Text(if (f.mitgliedId.isEmpty()) "Mitglied wählen" else "Anderes Mitglied wählen") }
                     }
                     Feld("Name *", f.name, { f = f.copy(name = it) })
+                    AlsKontaktAnlegen(model, f.name, "donor") { k -> f = f.copy(name = k.anzeigeName) }
                     Feld("Straße", f.strasse, { f = f.copy(strasse = it) })
                     Feld("Hausnummer", f.hausnummer, { f = f.copy(hausnummer = it) })
                     Feld("PLZ", f.plz, { f = f.copy(plz = it) })

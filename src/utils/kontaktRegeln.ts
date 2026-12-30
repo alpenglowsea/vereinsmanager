@@ -10,6 +10,21 @@ const klein = (s: string | undefined | null) => (s || '').toLowerCase().trim();
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * Sucht den Kontakt zu einem Namen (ohne Rücksicht auf Groß-/Kleinschreibung):
+ * Anzeigename, Firma oder „Vorname Nachname“. Letzteres ist nötig, weil eine
+ * Privatperson als „Herr Vorname Nachname“ gespeichert wird; sonst bliebe
+ * „+ Kontakt“ nach dem Anlegen stehen.
+ */
+export function findeKontakt<K extends Pick<ClubContact, 'displayName' | 'companyName' | 'firstName' | 'lastName'>>(
+  kontakte: readonly K[],
+  name: string | undefined | null
+): K | undefined {
+  const n = klein(name);
+  if (!n) return undefined;
+  return kontakte.find(k => [k.displayName, k.companyName, `${k.firstName || ''} ${k.lastName || ''}`].some(x => klein(x) === n));
+}
+
+/**
  * Gehört die Buchung zum Kontakt? Nur bei genau gleichem Namen (Anzeigename
  * oder Firma, ohne Rücksicht auf Groß-/Kleinschreibung) oder über die
  * Kontaktnummer (als Zahlungspartner oder als ganzes Wort in Buchungstext

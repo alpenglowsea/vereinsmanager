@@ -2,6 +2,7 @@ import { sammelHinweis, SammelBericht } from '../utils/buchungSammel';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { KontaktSchild } from './KontaktSchild';
 import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
 import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import {
@@ -40,7 +41,6 @@ import {
   Wallet,
   FileSpreadsheet,
   Camera,
-  UserPlus,
   GripVertical,
   SlidersHorizontal,
   FileDown,
@@ -1237,45 +1237,15 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                                   <span>Splitt ({tx.splits?.length || 0})</span>
                                 </span>
                               )}
-                              {(() => {
-                                if (!tx.partner || tx.type === 'transfer') return null;
-                                const trimmed = tx.partner.trim().toLowerCase();
-                                const existingContact = contacts.find(
-                                  c =>
-                                    (c.displayName || '').trim().toLowerCase() === trimmed ||
-                                    (c.companyName || '').trim().toLowerCase() === trimmed
-                                );
-
-                                if (existingContact) {
-                                  return (
-                                    <span
-                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.2 text-3xs font-medium bg-orange-50 text-orange-700 border border-orange-200/80 rounded dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/80"
-                                      title={`Gespeicherter Kontakt: ${existingContact.displayName}`}
-                                    >
-                                      <Building2 className="w-2.5 h-2.5" />
-                                      <span>Kontakt</span>
-                                    </span>
-                                  );
-                                }
-
-                                if (onOpenCreateContactFromTx) {
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        onOpenCreateContactFromTx(tx.partner, tx.type === 'income');
-                                      }}
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-3xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors cursor-pointer dark:text-amber-300 dark:bg-amber-950/40 dark:hover:bg-amber-900/40 dark:border-amber-800/60"
-                                      title={`»${tx.partner}« ist noch nicht als Kontakt erfasst. Klicken zum Anlegen.`}
-                                    >
-                                      <UserPlus className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
-                                      <span>+ Kontakt</span>
-                                    </button>
-                                  );
-                                }
-                                return null;
-                              })()}
+                              {tx.type !== 'transfer' && (
+                                <KontaktSchild
+                                  name={tx.partner}
+                                  contacts={contacts}
+                                  onAnlegen={
+                                    onOpenCreateContactFromTx && (name => onOpenCreateContactFromTx(name, tx.type === 'income'))
+                                  }
+                                />
+                              )}
                             </div>
                             <div className="text-2xs text-slate-500 truncate dark:text-slate-400">
                               {tx.bookingText}

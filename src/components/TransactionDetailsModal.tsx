@@ -6,6 +6,7 @@ import {
   ReceiptAttachment,
   ClubContact
 } from '../types';
+import { findeKontakt } from '../utils/kontaktRegeln';
 import { TAX_SPHERES } from '../data/taxSpheres';
 import {
   X,
@@ -75,11 +76,7 @@ export const TransactionDetailsModal: React.FC<TransactionDetailsModalProps> = (
   // Check if partner is an existing contact
   const trimmedPartner = (transaction.partner || '').trim().toLowerCase();
   const matchedContact = trimmedPartner && !isTransfer
-    ? contacts.find(
-        c =>
-          (c.displayName || '').trim().toLowerCase() === trimmedPartner ||
-          (c.companyName || '').trim().toLowerCase() === trimmedPartner
-      )
+    ? findeKontakt(contacts, trimmedPartner)
     : null;
 
   // Calculate tax breakdown

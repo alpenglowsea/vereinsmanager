@@ -49,7 +49,7 @@ import VeraenderbaresFenster from './VeraenderbaresFenster';
 import { imArchiv } from '../services/jahresarchiv';
 
 import { lokalesHeute } from '../utils/mitgliedRegeln';
-import { kontaktVorbelegung } from '../utils/kontaktRegeln';
+import { findeKontakt, kontaktVorbelegung } from '../utils/kontaktRegeln';
 import { minderungsHinweis, standardKonto } from '../utils/kontenrahmen';
 
 interface TransactionFormModalProps {
@@ -166,6 +166,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     ];
   });
 
+  // Hat jemand die Teilbuchungen schon bearbeitet (oder sind sie gespeichert)? Dann bleiben sie beim Umschalten stehen.
+  const [teileBearbeitet, setTeileBearbeitet] = useState(Boolean(transaction?.splits && transaction.splits.length > 0));
+
   const [formData, setFormData] = useState<Transaction>({
     id: transaction?.id || `tx-${Date.now()}`,
     date: transaction?.date || lokalesHeute(),
@@ -280,11 +283,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   }, [contacts, members, partnerQuery, formData.type]);
 
   // Check whether entered partner is already in contacts or members
-  const exactContactMatch = contacts.some(
-    c =>
-      (c.displayName || '').trim().toLowerCase() === partnerQuery ||
-      (c.companyName || '').trim().toLowerCase() === partnerQuery
-  );
+  const exactContactMatch = Boolean(findeKontakt(contacts, partnerQuery));
   const exactMemberMatch = members.some(
     m => `${m.firstName} ${m.lastName}`.trim().toLowerCase() === partnerQuery
   );
@@ -380,6 +379,34 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         if (erster) handleMainCatChange(erster.id);
       }
     }
+  };
+
+  /**
+   * Schaltet auf Splittbuchung um. Teil 1 übernimmt, was im Fenster schon gewählt ist (Betrag, Text, Sphäre,
+   * Sparte, Nummernkreis, Konto, Umsatzsteuer), wie am Handy (`BuchungRegeln.aufteilen`). Vorher stand dort die
+   * Vorgabe vom Öffnen des Fensters. Schon bearbeitete Teile bleiben; ein leerer erster Betrag wird ergänzt.
+   */
+  const aufteilen = () => {
+    setIsSplitBooking(true);
+    setSplitLines(([erste, ...weitere]) =>
+      teileBearbeitet
+        ? [{ ...erste, amount: erste.amount || formData.amount }, ...weitere]
+        : [
+            {
+              ...erste,
+              amount: formData.amount,
+              bookingText: formData.bookingText,
+              sphere: formData.sphere,
+              department: formData.department,
+              mainCategory: formData.mainCategory,
+              subCategory: formData.subCategory,
+              category: formData.category,
+              skrAccount: formData.skrAccount,
+              vatRate: formData.vatRate
+            },
+            zweiteTeilbuchung(formData.sphere)
+          ]
+    );
   };
 
   const handleMainCatChange = (mainCatId: string) => {
@@ -603,16 +630,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   <div className="mt-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        const nextVal = !isSplitBooking;
-                        setIsSplitBooking(nextVal);
-                        if (nextVal && splitLines.length > 0 && splitLines[0].amount === 0 && formData.amount > 0) {
-                          setSplitLines(prev => [
-                            { ...prev[0], amount: formData.amount },
-                            ...prev.slice(1)
-                          ]);
-                        }
-                      }}
+                      onClick={() => (isSplitBooking ? setIsSplitBooking(false) : aufteilen())}
                       className="inline-flex items-center gap-1.5 text-2xs font-medium text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer dark:text-indigo-400 dark:hover:text-indigo-200"
                       title="Buchungsbetrag auf mehrere Teilbuchungen mit jeweils eigener Sphäre und Konten aufteilen"
                     >
@@ -865,7 +883,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                     transactionType={formData.type}
                     splits={splitLines}
                     departments={departments}
-                    onChange={setSplitLines}
+                    onChange={teile => {
+                      setTeileBearbeitet(true);
+                      setSplitLines(teile);
+                    }}
                     onCancelSplit={() => setIsSplitBooking(false)}
                     error={errors.splits}
                   />
@@ -1055,15 +1076,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   <div className="pt-2 border-t border-slate-200/80 flex justify-end dark:border-slate-800">
                     <button
                       type="button"
-                      onClick={() => {
-                        setIsSplitBooking(true);
-                        if (splitLines.length > 0 && splitLines[0].amount === 0 && formData.amount > 0) {
-                          setSplitLines(prev => [
-                            { ...prev[0], amount: formData.amount },
-                            ...prev.slice(1)
-                          ]);
-                        }
-                      }}
+                      onClick={aufteilen}
                       className="text-2xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5 cursor-pointer py-1 px-2 rounded hover:bg-indigo-50/70 transition-colors dark:text-indigo-400 dark:hover:text-indigo-200 dark:hover:bg-indigo-950/70"
                     >
                       <Split className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />

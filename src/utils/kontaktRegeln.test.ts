@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gehoertZuKontakt, kontaktBuchungen, ibanFehler, bicFehler, emailFehler, kontaktVorbelegung } from './kontaktRegeln';
+import { findeKontakt, gehoertZuKontakt, kontaktBuchungen, ibanFehler, bicFehler, emailFehler, kontaktVorbelegung } from './kontaktRegeln';
 import { findSkr42Main } from '../data/taxSpheres';
 import type { Transaction } from '../types';
 
@@ -68,5 +68,22 @@ describe('Vorbelegung beim Wählen eines Kontakts (C5)', () => {
     expect(kontaktVorbelegung(['donor'], 'expense')).toBeNull();
     expect(kontaktVorbelegung(['supplier'], 'income')).toBeNull();
     expect(kontaktVorbelegung(undefined, 'income')).toBeNull();
+  });
+});
+
+describe('Kontakt zu einem Namen finden', () => {
+  const kontakte = [
+    { displayName: 'Herr Anton Maria Schulz', firstName: 'Anton', lastName: 'Maria Schulz' },
+    { displayName: 'Autohaus Meier GmbH', companyName: 'Autohaus Meier GmbH' }
+  ];
+  it('Privatperson mit und ohne Anrede, Firma, ohne Groß-/Kleinschreibung', () => {
+    expect(findeKontakt(kontakte, ' anton maria schulz ')).toBe(kontakte[0]);
+    expect(findeKontakt(kontakte, 'Herr Anton Maria Schulz')).toBe(kontakte[0]);
+    expect(findeKontakt(kontakte, 'autohaus meier gmbh')).toBe(kontakte[1]);
+  });
+  it('kein Teiltreffer und nichts bei leerem Namen', () => {
+    expect(findeKontakt(kontakte, 'Schulz')).toBeUndefined();
+    expect(findeKontakt(kontakte, ' ')).toBeUndefined();
+    expect(findeKontakt(kontakte, undefined)).toBeUndefined();
   });
 });

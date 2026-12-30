@@ -49,8 +49,7 @@ fun BuchungFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier
     var versucht by remember { mutableStateOf(false) }
     var schrittRoh by remember { mutableStateOf(0) }
     var speicherFehler by remember { mutableStateOf<String?>(null) }
-    // C5: Zahlungspartner als neuen Kontakt anlegen (Dialog) und Hinweis nach der Vorbelegung
-    var kontaktDialog by remember { mutableStateOf(false) }
+    // C5: Hinweis nach der Vorbelegung durch einen Spender oder Sponsor
     var vorbelegtHinweis by remember { mutableStateOf<String?>(null) }
     // Nach dem ersten Speichern-Versuch wird laufend neu geprüft: Behobene Fehler verschwinden sofort.
     val fehler = if (versucht) BuchungRegeln.pruefen(f, model.konten) else emptyMap()
@@ -121,14 +120,7 @@ fun BuchungFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier
                             }
                         }
                         vorbelegtHinweis?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = sc.primary) }
-                        val bekannt = Kontakte.bekannt(model.kontakte, q) ||
-                            model.members.any { "${it.firstName} ${it.lastName}".trim().equals(q, ignoreCase = true) }
-                        if (q.length >= 3 && !bekannt) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("„$q“ ist noch nicht im Kontaktbuch.", style = MaterialTheme.typography.bodySmall, color = sc.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { kontaktDialog = true }, enabled = !model.busy) { Text("Als Kontakt anlegen") }
-                            }
-                        }
+                        AlsKontaktAnlegen(model, f.partner, if (f.art == "income") "sponsor" else "supplier") { k -> f = f.copy(partner = k.anzeigeName) }
                     }
                 }
                 "Zuordnung" -> {
@@ -210,20 +202,38 @@ fun BuchungFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier
             }
         }
     }
-    if (kontaktDialog) {
-        KontaktAusBuchungDialog(model, f.partner.trim(), if (f.art == "income") "sponsor" else "supplier", onDismiss = { kontaktDialog = false }) { k ->
-            kontaktDialog = false
-            f = f.copy(partner = k.anzeigeName)
+}
+
+/**
+ * Hinweis unter einem Namensfeld (Zahlungspartner, Rechnungsempfänger, Spender), wenn der Name weder Kontakt noch
+ * Mitglied ist, mit Knopf zum Anlegen. [firma]: weiterer Name, unter dem der Kontakt bekannt sein kann (Rechnung).
+ */
+@Composable
+internal fun AlsKontaktAnlegen(model: AppModel, name: String, typ: String, firma: String = "", onSaved: (Kontakt) -> Unit) {
+    var dialog by remember { mutableStateOf(false) }
+    val q = name.trim()
+    val bekannt = Kontakte.bekannt(model.kontakte, q) || Kontakte.bekannt(model.kontakte, firma) ||
+        model.members.any { "${it.firstName} ${it.lastName}".trim().equals(q, ignoreCase = true) }
+    if (q.length >= 3 && !bekannt) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("„$q“ ist noch nicht im Kontaktbuch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = { dialog = true }, enabled = !model.busy) { Text("Als Kontakt anlegen") }
+        }
+    }
+    if (dialog) {
+        KontaktAnlegenDialog(model, q, typ, onDismiss = { dialog = false }) { k ->
+            dialog = false
+            onSaved(k)
         }
     }
 }
 
 /**
- * Kurzer Dialog: den Zahlungspartner als Kontakt anlegen, ohne die Buchung zu verlassen (C5). Vorgewählt wie am
- * Desktop: Sponsor bei Einnahmen, Lieferant bei Ausgaben. Weitere Angaben (Adresse, Bank …) später unter Kontakte.
+ * Kurzer Dialog: einen Namen als Kontakt anlegen, ohne das Formular zu verlassen (C5). Vorgewählt wie am
+ * Desktop: Sponsor bei Einnahmen und Rechnungen, Lieferant bei Ausgaben, Spender bei Spenden. Weitere Angaben (Adresse, Bank …) später unter Kontakte.
  */
 @Composable
-private fun KontaktAusBuchungDialog(model: AppModel, name: String, typ: String, onDismiss: () -> Unit, onSaved: (Kontakt) -> Unit) {
+private fun KontaktAnlegenDialog(model: AppModel, name: String, typ: String, onDismiss: () -> Unit, onSaved: (Kontakt) -> Unit) {
     var art by remember { mutableStateOf("legal") }
     var text by remember { mutableStateOf(name) }
     var typen by remember { mutableStateOf(listOf(typ)) }

@@ -2,10 +2,12 @@ import { vergleicheDatumDannNummer, vergleicheNummerDannDatum } from '../utils/s
 import React, { useState, useMemo, useRef } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
+import { KontaktSchild } from './KontaktSchild';
 import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
 import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { TelefonKnopf } from './TelefonKnopf';
 import {
+  ClubContact,
   ClubInvoice,
   InvoiceStatus,
   TaxSphere,
@@ -154,6 +156,9 @@ interface InvoicesViewProps {
   onDeleteInvoice: (id: string) => void;
   onBulkDeleteInvoices?: (ids: string[]) => Promise<void>;
   onOpenTemplateConfig: () => void;
+  contacts?: ClubContact[];
+  /** „+ Kontakt“ neben dem Empfänger, wie in der Buchungstabelle. */
+  onCreateContact?: (name: string) => void;
 }
 
 export const InvoicesView: React.FC<InvoicesViewProps> = ({
@@ -166,6 +171,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onDeleteInvoice,
   onBulkDeleteInvoices,
   onOpenTemplateConfig,
+  contacts = [],
+  onCreateContact,
 }) => {
   /**
    * Klick auf einen ändernden Knopf. Ohne Schreibrecht wird nicht die
@@ -1223,8 +1230,14 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                                   {inv.recipientType === 'contact' ? '🏢' : '👤'}
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="font-bold text-slate-900 truncate dark:text-white">
-                                    {inv.recipientName}
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-bold text-slate-900 truncate dark:text-white">{inv.recipientName}</span>
+                                    <KontaktSchild
+                                      name={inv.recipientName}
+                                      firma={inv.recipientCompany}
+                                      contacts={contacts}
+                                      onAnlegen={onCreateContact}
+                                    />
                                   </div>
                                   <div className="text-[11px] text-slate-500 truncate dark:text-slate-400">
                                     {inv.recipientCompany ? `${inv.recipientCompany} • ` : ''}
