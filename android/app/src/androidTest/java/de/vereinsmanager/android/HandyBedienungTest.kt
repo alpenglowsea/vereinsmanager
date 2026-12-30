@@ -79,6 +79,10 @@ class HandyBedienungTest {
         check(argumente.getString("testverein") == "ja") {
             "Diese Prüfung ersetzt den Bestand der App durch den Testverein und läuft nur mit dem Schalter testverein=ja (auf GitHub gesetzt)."
         }
+        // „Pixel Launcher reagiert nicht“ gehört zum Emulator und verdeckte die Bilder; ein Absturz der eigenen App lässt die Prüfung weiter scheitern
+        for (befehl in listOf("settings put global hide_error_dialogs 1", "am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(befehl).close()
+        }
         val text = InstrumentationRegistry.getInstrumentation().context.assets.open("Testverein.json").use { it.readBytes().toString(Charsets.UTF_8) }
         val store = SqliteDocumentStore(app)
         try {
@@ -354,6 +358,37 @@ class HandyBedienungTest {
     }
 
     @Test
+    fun austrittZuruecknehmen() {
+        val m = daten { s -> s.all(MemberStore.AREA).map { Member.from(it) }.first { it.status == "active" && it.paymentMethod == "sepa" && it.fee.signum() > 0 && it.exitDate.isEmpty() } }
+        fun jetzt(s: SqliteDocumentStore) = s.get(MemberStore.AREA, m.id)?.let { Member.from(it) }
+        oeffne("Mitglieder")
+        warte("Mitgliederverwaltung")
+        regel.onAllNodes(hasSetTextAction())[0].performTextReplacement(m.number)
+        wartePerAnzahl("angezeigt", 1)
+        regel.onAllNodes(hasText(m.number, substring = true) and hasClickAction() and !hasSetTextAction())[0].performScrollTo().performClick()
+        fun status(von: String, nach: String) {
+            tippe("Bearbeiten")
+            tippe("Weiter")
+            tippe("Weiter")
+            tippe(von)
+            tippe(nach, scrollen = false)
+        }
+        status("Aktiv", "Gekündigt")
+        tippe("Speichern")
+        val raus = warteAufDaten("Austritt") { s -> jetzt(s)?.takeIf { it.status == "terminated" } }
+        assertEquals(listOf("none", "exempt"), listOf(raus.feePeriod, raus.paymentMethod))
+        assertTrue("Austrittsdatum fehlt", raus.exitDate.isNotEmpty())
+
+        status("Gekündigt", "Aktiv")
+        warteAufTeil("Austritt zurückgenommen: Beitrag und Zahlungsart sind wieder wie vor dem Austritt. Bitte kurz prüfen.")
+        bild("austritt-zurueck")
+        tippe("Speichern")
+        val da = warteAufDaten("Zurückgenommener Austritt") { s -> jetzt(s)?.takeIf { it.status == "active" } }
+        assertEquals(listOf(m.type, m.feePeriod, m.paymentMethod, ""), listOf(da.type, da.feePeriod, da.paymentMethod, da.exitDate))
+        assertEquals(0, m.fee.compareTo(da.fee))
+    }
+
+    @Test
     fun unterschriftenDesVorstands() {
         val alt = daten { Unterschriften.lesen(it) }!!
         oeffne("Einstellungen")
@@ -604,6 +639,13 @@ class HandyBedienungTest {
 
     private fun warte(text: String) {
         warteBis("Text „$text“") { regel.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        // Kurz Zeit lassen: Die Seite rollt eine Meldung unter Umständen erst ins Bild. Zu sehen sein muss sie am Ende immer.
+        val bis = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < bis) {
+            regel.waitForIdle()
+            if (try { regel.onAllNodesWithText(text)[0].assertIsDisplayed(); true } catch (e: AssertionError) { false }) return
+            Thread.sleep(200)
+        }
         regel.onAllNodesWithText(text)[0].assertIsDisplayed()
     }
 

@@ -1,10 +1,11 @@
 import { nummerVergeben } from '../utils/nummern';
 import { leseVorgaben, vorgabeFuer } from '../utils/beitragsVorgaben';
+import { BeitragHerkunft, StandVorAustritt, austrittZuruecknehmen, istAusgetreten, standVorAustritt } from '../utils/austritt';
 import { kontoinhaberNachName, lokalesHeute } from '../utils/mitgliedRegeln';
 import { STANDARD_STATUS, statusAuswahl, statusFelder, statusKennung, type MitgliedsStatus } from '../utils/mitgliedsstatus';
 import { STATUS_PUNKT } from './StatusSchild';
 import { MitgliedsArt, STANDARD_ARTEN, aktiveArten, artName, istAustritt, istBeitragsfrei, standardArt } from '../utils/mitgliedsarten';
-import type { ClubSettings } from '../types';
+import type { ClubSettings, MemberAuditLog } from '../types';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Member,
@@ -184,9 +185,38 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
     }
   }, [member]);
 
+  // Stand, bevor hier im Formular ein Austritt gewählt wurde; für ein schon gespeichertes Austreten steht er im Protokoll
+  const vorAustritt = useRef<StandVorAustritt | null>(null);
+  const [protokoll, setProtokoll] = useState<MemberAuditLog[]>([]);
+  const [austrittHinweis, setAustrittHinweis] = useState<BeitragHerkunft | null>(null);
+  const warAusgetreten = !!member && istAusgetreten(member);
+  const mitgliedId = member?.id;
+  useEffect(() => {
+    vorAustritt.current = null;
+    setAustrittHinweis(null);
+    if (!warAusgetreten || !mitgliedId) return;
+    StorageService.getAuditLogs(mitgliedId).then(setProtokoll).catch(err => console.error('Protokoll nicht lesbar:', err));
+  }, [warAusgetreten, mitgliedId]);
+
+  /** Vor einem Austritt merken, was er überschreibt. */
+  const merkeStand = () => {
+    setAustrittHinweis(null);
+    if (istAusgetreten(formData)) return;
+    const { membershipType, feeAmount, feePeriod, paymentMethod, exitDate } = formData;
+    vorAustritt.current = { membershipType, feeAmount, feePeriod, paymentMethod, exitDate };
+  };
+  /** Austritt zurücknehmen: Datum weg, Beitrag wie vorher (sonst Vorgabe der Art). */
+  const nimmZurueck = (neueArt?: string) => {
+    const vorher = vorAustritt.current ?? (member ? standVorAustritt(protokoll, member.id, arten) : null);
+    const { felder, herkunft } = austrittZuruecknehmen(formData, vorher, neueArt, arten, vorgaben);
+    setAustrittHinweis(herkunft);
+    return { ...felder, exitDate: felder.exitDate ?? '' };
+  };
+
   const handleStatusChange = (kennung: string) => {
     const { status: newStatus, statusId } = statusFelder(statusListe, kennung);
     if (newStatus === 'terminated') {
+      merkeStand();
       setFormData(prev => ({
         ...prev,
         status: newStatus,
@@ -198,17 +228,14 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
         exitDate: prev.exitDate || lokalesHeute()
       }));
     } else {
-      setFormData(prev => ({
-        ...prev,
-        status: newStatus,
-        statusId,
-        membershipType: istAustritt(prev.membershipType) ? startArt : prev.membershipType
-      }));
+      const zurueck = istAusgetreten(formData) ? nimmZurueck() : {};
+      setFormData(prev => ({ ...prev, ...zurueck, status: newStatus, statusId }));
     }
   };
 
   const handleMembershipTypeChange = (newType: MembershipType) => {
     if (istAustritt(newType)) {
+      merkeStand();
       setFormData(prev => ({
         ...prev,
         membershipType: newType,
@@ -219,6 +246,9 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
         paymentMethod: 'exempt',
         exitDate: prev.exitDate || lokalesHeute()
       }));
+    } else if (istAusgetreten(formData)) {
+      const zurueck = nimmZurueck(newType);
+      setFormData(prev => ({ ...prev, ...zurueck, status: 'active', statusId: undefined }));
     } else if (istBeitragsfrei(arten, newType)) {
       setFormData(prev => ({
         ...prev,
@@ -235,7 +265,6 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
       setFormData(prev => ({
         ...prev,
         membershipType: newType,
-        ...(prev.status === 'terminated' ? { status: 'active' as const, statusId: undefined } : {}),
         ...(vorgabe
           ? {
               feeAmount: vorgabe.amount,
@@ -1001,6 +1030,14 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
                     />
                   </div>
                 </div>
+
+                {austrittHinweis && (
+                  <p role="status" className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 dark:text-amber-200 dark:bg-amber-950/40 dark:border-amber-800/60">
+                    {austrittHinweis === 'vorher'
+                      ? 'Austritt zurückgenommen: Beitrag und Zahlungsart sind wieder wie vor dem Austritt. Bitte kurz prüfen.'
+                      : 'Austritt zurückgenommen: Der frühere Beitrag ist nicht bekannt, eingetragen ist die Beitragsvorgabe der Mitgliedsart. Bitte Beitrag und Zahlungsart prüfen.'}
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 bg-slate-50 p-4 rounded-xl dark:border-slate-800 dark:bg-slate-800">
                   <div>

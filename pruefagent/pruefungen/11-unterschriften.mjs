@@ -1,3 +1,4 @@
+/* global document, getComputedStyle */
 export const titel = 'Unterschriften der Vorstandsmitglieder';
 
 export async function pruefe(p) {
@@ -5,7 +6,7 @@ export async function pruefe(p) {
   await p.menue('Einstellungen');
   await p.knopf('2. Vereinsstammdaten').click();
   const karte = s.locator('[data-karte="unterschriften"]');
-  const speichern = async () => { await p.knopf('Vereinsstammdaten speichern').click(); await s.getByText('Erfolgreich gespeichert!').first().waitFor(); };
+  const speichern = async () => { await p.speichernKnopf().click(); await s.locator('header').getByText('Gespeichert', { exact: true }).waitFor(); };
   const alt = (await p.daten('settings')).find(x => x.signature);
   const [eins, zwei] = alt.boardMembers;
   await karte.scrollIntoViewIfNeeded();
@@ -88,5 +89,31 @@ export async function pruefe(p) {
   await p.knopf(/Protokollführung/).click();
   await s.waitForTimeout(300);
   p.gleich('Knopf bei unbekannter Protokollführung', await einsetzen.count(), 0);
+  await s.getByText(/Für „Niemand Bekannt“ ist keine Unterschrift hinterlegt, nur für/).waitFor();
   await p.bild('protokoll-danach');
+
+  // Dunkles Design: Unterschrift und Zeichenfeld stehen auf Weiß. Schreibweise „Nachname, Vorname“ gilt als derselbe Name;
+  // eine gezeichnete Unterschrift lässt sich durch die hinterlegte ersetzen.
+  const gezeichnet = { ...m.signatures[0], id: 'sig-agent', role: m.signatures[0].role, strokes: [[[0.1, 0.5], [0.6, 0.6]]] };
+  const [vor, ...nach] = zwei.name.split(' ');
+  await p.setzeDaten('meetings', { ...m, chairperson: `${nach.join(' ')}, ${vor}`, signatures: [{ ...gezeichnet, name: `${nach.join(' ')}, ${vor}` }] });
+  await s.reload();
+  await p.bereit();
+  await p.menue('Einstellungen');
+  await p.knopf('1. Allgemeine Einstellungen').click();
+  await s.getByText('Dunkler Modus (Dark)').click();
+  await p.menue('Sitzungen');
+  await s.getByPlaceholder(/Sitzung, TOP/).fill('Agent Unterschrift');
+  await s.getByRole('button', { name: /1\/2 unterschrieben/ }).first().click();
+  p.wahr('Dunkles Design ist nicht an', await s.evaluate(() => document.documentElement.classList.contains('dark')));
+  const farbe = l => l.evaluate(e => getComputedStyle(e).backgroundColor);
+  for (const [was, l] of [['Zeichenfeld', s.locator('canvas').locator('..')], ['Gespeicherte Unterschrift', s.getByAltText(/^Unterschrift von/).locator('..')]]) {
+    p.wahr(`${was} im dunklen Design nicht weiß: ${await farbe(l)}`, /^(rgb\(255, 255, 255\)|oklch\(1 0 0\)|color\(srgb 1 1 1\))$/.test(await farbe(l)));
+  }
+  await p.bild('protokoll-dunkel');
+  await s.getByRole('button', { name: 'Durch hinterlegte Unterschrift ersetzen' }).click();
+  const ersetzt = await p.warteAufDaten('Ersetzte Unterschrift', 'meetings', x => x.id === sitzung.id && JSON.stringify(x.signatures?.[0]?.strokes) === JSON.stringify(n2.signature.strokes));
+  p.gleich('Zahl der Unterschriften nach dem Ersetzen', ersetzt.signatures.length, 1);
+  await s.waitForTimeout(400);
+  await p.bild('protokoll-dunkel-ersetzt');
 }

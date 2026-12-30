@@ -54,7 +54,10 @@ export function unterschriftFuer(liste: readonly BoardMember[] | undefined, dok:
   return m ? { name: (m.name || '').trim(), funktion: (m.role || '').trim(), u: leseUnterschrift(m.signature)! } : null;
 }
 
-const vergleichsname = (n: string) => n.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+const TITEL = new Set(['dr', 'prof', 'med', 'dipl', 'ing', 'mag', 'herr', 'frau']);
+/** Reihenfolge, Komma, Titel und Großschreibung zählen nicht: „Lang, Franz“ und „Dr. Franz Lang“ sind Franz Lang. */
+const vergleichsname = (n: string) =>
+  n.toLocaleLowerCase('de-DE').split(/[\s,.]+/).filter(w => w && !TITEL.has(w)).sort().join(' ');
 
 /** Hinterlegte Unterschrift der Person, die ein Protokoll unterschreibt; nur bei gleichem Namen und wenn sie es erlaubt hat. */
 export function protokollUnterschrift(liste: readonly BoardMember[] | undefined, name: string): Unterschrift | null {
@@ -63,10 +66,28 @@ export function protokollUnterschrift(liste: readonly BoardMember[] | undefined,
   return m ? leseUnterschrift(m.signature) : null;
 }
 
+/**
+ * Warum lässt sich im Protokoll keine hinterlegte Unterschrift einsetzen? null, wenn es geht oder gar keine hinterlegt ist
+ * (dann braucht es keinen Hinweis).
+ */
+export function protokollHinweis(liste: readonly BoardMember[] | undefined, ohneNamen: boolean, name: string): string | null {
+  const n = vergleichsname(name);
+  if (!n || protokollUnterschrift(liste, name)) return null;
+  const mit = (liste || []).filter(m => leseUnterschrift(m.signature) !== null);
+  const wo = 'Einstellungen → Vereinsstammdaten → Unterschriften der Vorstandsmitglieder';
+  if (mit.some(m => vergleichsname(m.name || '') === n)) {
+    return `Für ${name.trim()} ist eine Unterschrift hinterlegt, aber nicht für Protokolle freigegeben. Bitte dort „Sitzungsprotokoll“ anhaken und speichern: ${wo}.`;
+  }
+  if (mit.length > 0) {
+    return `Für „${name.trim()}“ ist keine Unterschrift hinterlegt, nur für ${mit.map(m => (m.name || '').trim() || 'eine Person ohne Namen').join(', ')}. Der Name in der Sitzung muss derselbe sein wie in den Einstellungen (${wo}).`;
+  }
+  return ohneNamen ? `Die hinterlegte Unterschrift gehört noch niemandem. Bitte zuerst einer Person zuordnen und „Sitzungsprotokoll“ anhaken: ${wo}.` : null;
+}
+
 /** Die frühere Unterschrift ohne Namen, solange sie niemandem zugeordnet ist. */
-export function unterschriftOhneNamen(s: Pick<ClubSettings, 'signature' | 'boardMembers'>): Unterschrift | null {
-  const alt = leseUnterschrift(s.signature);
-  if (!alt) return null;
+export function unterschriftOhneNamen(s: Pick<ClubSettings, 'signature' | 'boardMembers'> | undefined): Unterschrift | null {
+  const alt = leseUnterschrift(s?.signature);
+  if (!s || !alt) return null;
   // Aus einem Vorstandsmitglied abgeleitet? Dann ist sie nicht „ohne Namen“.
   return (s.boardMembers || []).some(m => gilt(m, 'donation')) ? null : alt;
 }

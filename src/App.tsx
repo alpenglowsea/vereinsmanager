@@ -141,6 +141,8 @@ type ActiveTab =
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  /** Platz in der Kopfzeile, in den die Einstellungen ihren Speichern-Knopf setzen */
+  const [kopfPlatz, setKopfPlatz] = useState<HTMLElement | null>(null);
   const [settingsActiveTab, setSettingsActiveTab] = useState<'general' | 'club' | 'finance' | 'backup' | 'bugreport'>('general');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -1632,6 +1634,8 @@ export default function App() {
 
           {/* Right Header User & Actions */}
           <div className="flex items-center gap-2.5 shrink-0">
+            {/* Hier zeigt die Einstellungsseite ihren Knopf „Speichern“ (Wunsch Johannes, 30.12.2026) */}
+            <div ref={setKopfPlatz} />
             {/* Einstellungen (früher Benutzermenü mit Abmelden und Sperren; seit R2 ohne Anmeldung) */}
             <button
               type="button"
@@ -1978,6 +1982,7 @@ export default function App() {
                 currentTheme={theme}
                 onThemeChange={(newTheme) => setTheme(newTheme)}
                 initialTab={settingsActiveTab}
+                kopfPlatz={kopfPlatz}
                 onTabChange={(tab) => setSettingsActiveTab(tab)}
                 />
             )}

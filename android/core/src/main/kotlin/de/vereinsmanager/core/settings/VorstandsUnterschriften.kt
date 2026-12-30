@@ -43,12 +43,31 @@ object VorstandsUnterschriften {
     fun fuer(liste: List<Vorstandsmitglied>, dok: String): Hinterlegt? =
         liste.firstOrNull { gilt(it, dok) }?.let { Hinterlegt(it.name.trim(), it.funktion.trim(), it.unterschrift!!) }
 
-    private fun vergleich(n: String) = n.trim().replace(Regex("\\s+"), " ").lowercase(Locale.GERMANY)
+    private val TITEL = setOf("dr", "prof", "med", "dipl", "ing", "mag", "herr", "frau")
+
+    /** Reihenfolge, Komma, Titel und Großschreibung zählen nicht: „Lang, Franz“ und „Dr. Franz Lang“ sind Franz Lang. */
+    private fun vergleich(n: String) = n.lowercase(Locale.GERMANY).split(Regex("[\\s,.]+")).filter { it.isNotEmpty() && it !in TITEL }.sorted().joinToString(" ")
 
     /** Unterschrift der Person, die ein Protokoll unterschreibt; nur bei gleichem Namen und wenn sie es erlaubt hat. */
     fun fuerProtokoll(liste: List<Vorstandsmitglied>, name: String): Unterschrift? {
         val n = vergleich(name)
         return if (n.isEmpty()) null else liste.firstOrNull { gilt(it, PROTOKOLL) && vergleich(it.name) == n }?.unterschrift
+    }
+
+    /** Warum lässt sich im Protokoll keine hinterlegte Unterschrift einsetzen? null, wenn es geht oder gar keine hinterlegt ist. */
+    fun protokollHinweis(liste: List<Vorstandsmitglied>, ohneNamen: Boolean, name: String): String? {
+        val n = vergleich(name)
+        if (n.isEmpty() || fuerProtokoll(liste, name) != null) return null
+        val mit = liste.filter { it.unterschrift?.leer == false }
+        val wo = "Einstellungen → Verein → Unterschriften der Vorstandsmitglieder"
+        return when {
+            mit.any { vergleich(it.name) == n } ->
+                "Für ${name.trim()} ist eine Unterschrift hinterlegt, aber nicht für Protokolle freigegeben. Bitte dort „Sitzungsprotokoll“ anhaken und speichern: $wo."
+            mit.isNotEmpty() ->
+                "Für „${name.trim()}“ ist keine Unterschrift hinterlegt, nur für ${mit.joinToString { it.name.trim().ifEmpty { "eine Person ohne Namen" } }}. Der Name in der Sitzung muss derselbe sein wie in den Einstellungen ($wo)."
+            ohneNamen -> "Die hinterlegte Unterschrift gehört noch niemandem. Bitte zuerst einer Person zuordnen und „Sitzungsprotokoll“ anhaken: $wo."
+            else -> null
+        }
     }
 
     /** Die frühere Unterschrift ohne Namen, solange sie niemandem zugeordnet ist. */

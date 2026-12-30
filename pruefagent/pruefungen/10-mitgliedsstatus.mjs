@@ -6,7 +6,7 @@ export async function pruefe(p) {
   const s = p.seite;
   const oeffne = async () => { await p.menue('Einstellungen'); await p.knopf('2. Vereinsstammdaten').click(); };
   const karte = s.locator('[data-karte="mitgliedsstatus"]');
-  const speichern = async () => { await p.knopf('Vereinsstammdaten speichern').click(); await s.getByText('Erfolgreich gespeichert!').first().waitFor(); };
+  const speichern = async () => { await p.speichernKnopf().click(); await s.locator('header').getByText('Gespeichert', { exact: true }).waitFor(); };
   const neu = async (name, basis) => {
     await karte.getByPlaceholder(/Neuer Status/).fill(name);
     await karte.getByLabel('Verhalten des neuen Status').selectOption(basis);
@@ -16,7 +16,7 @@ export async function pruefe(p) {
   await oeffne();
   await neu('Elternzeit', 'suspended');
   await neu('aktiv', 'passive'); // gibt es schon
-  await p.knopf('Vereinsstammdaten speichern').click();
+  await p.speichernKnopf().click();
   await karte.getByText('Diesen Namen gibt es schon.').waitFor();
   p.gleich('Doppelter Name gespeichert', (await p.daten('settings')).filter(x => x.membershipStatuses).length, 0);
   await karte.getByLabel('Name des Status').last().fill('Probemitglied');
@@ -98,21 +98,33 @@ export async function pruefe(p) {
   await karte.getByRole('button', { name: 'Probemitglied löschen' }).click();
   await karte.getByRole('button', { name: 'Verschieben und löschen' }).click();
   await p.knopf('1. Allgemeine Einstellungen').click();
-  await s.getByRole('button', { name: /Dunkel/ }).first().click();
+  await s.getByText('Dunkler Modus (Dark)').click();
   await p.knopf('2. Vereinsstammdaten').click();
   await speichern();
   await s.waitForTimeout(500);
   p.gleich('Status nach verworfenem Verschieben', (await p.daten('members')).find(x => x.id === m.id).statusId, probe);
 
+  // Dasselbe bei den Mitgliedsarten
+  const artKarte = s.locator('div.rounded-3xl', { has: s.getByRole('heading', { name: 'Mitgliedsarten' }) }).last();
+  const artLoeschen = async name => {
+    const namen = await artKarte.getByLabel('Name der Mitgliedsart').evaluateAll(l => l.map(e => e.value));
+    await artKarte.getByTitle('Art löschen').nth(namen.indexOf(name)).click();
+    await artKarte.getByRole('button', { name: 'Verschieben und löschen' }).click();
+  };
+  const art = (await p.daten('settings'))[0].membershipTypes.find(a => a.id === m.membershipType).name;
+  await artLoeschen(art);
+  await p.knopf('1. Allgemeine Einstellungen').click();
+  await s.getByText('Heller Modus (Light)').click();
+  await p.knopf('2. Vereinsstammdaten').click();
+  await speichern();
+  await s.waitForTimeout(500);
+  p.gleich('Mitgliedsart nach verworfenem Verschieben', (await p.daten('members')).find(x => x.id === m.id).membershipType, m.membershipType);
+
   // Status und Mitgliedsart desselben Mitglieds zugleich verschieben: gekündigt bleibt gekündigt
   await karte.getByRole('button', { name: 'Probemitglied löschen' }).click();
   await karte.getByLabel('Verschieben nach').selectOption('terminated');
   await karte.getByRole('button', { name: 'Verschieben und löschen' }).click();
-  const art = (await p.daten('settings'))[0].membershipTypes.find(a => a.id === m.membershipType).name;
-  const artKarte = s.locator('div.rounded-3xl', { has: s.getByRole('heading', { name: 'Mitgliedsarten' }) }).last();
-  const namen = await artKarte.getByLabel('Name der Mitgliedsart').evaluateAll(l => l.map(e => e.value));
-  await artKarte.getByTitle('Art löschen').nth(namen.indexOf(art)).click();
-  await artKarte.getByRole('button', { name: 'Verschieben und löschen' }).click();
+  await artLoeschen(art);
   await speichern();
   const ende = await p.warteAufDaten('Beide Umzüge', 'members', x => x.id === m.id && x.status === 'terminated');
   p.gleich('Mitgliedsart nach beiden Umzügen', ende.membershipType, 'ausgetreten');

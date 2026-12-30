@@ -37,6 +37,18 @@ class VorstandsUnterschriftenTest {
         assertEquals(vorstand[0], v.setzeUnterschrift(v.ordneZu(vorstand, "a", u(0.3)), "a", null)[0])
     }
 
+    @Test fun nameImProtokollUndHinweise() {
+        val l = v.setzeUnterschrift(vorstand, "a", u(0.1))
+        val frei = v.setze(l, "a", v.PROTOKOLL, true)
+        for (n in listOf("Berg, Anna", "Dr. Anna Berg", "anna  BERG")) assertEquals(u(0.1), v.fuerProtokoll(frei, n))
+        assertNull(v.fuerProtokoll(frei, "Anna Bergmann"))
+        assertTrue(v.protokollHinweis(l, false, "Anna Berg")!!.contains("nicht für Protokolle freigegeben"))
+        assertTrue(v.protokollHinweis(l, false, "Bernd Tal")!!.contains("nur für Anna Berg"))
+        assertNull(v.protokollHinweis(frei, false, "Anna Berg"))
+        assertTrue(v.protokollHinweis(vorstand, true, "Anna Berg")!!.contains("gehört noch niemandem"))
+        assertNull(v.protokollHinweis(vorstand, false, "Anna Berg"))
+    }
+
     @Test fun fruehereUnterschriftBleibtBisSieZugeordnetIst() {
         val s = InMemoryDocumentStore()
         Unterschriften.speichern(s, u(0.5))

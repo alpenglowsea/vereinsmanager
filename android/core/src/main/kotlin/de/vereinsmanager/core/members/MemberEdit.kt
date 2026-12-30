@@ -88,21 +88,25 @@ object MemberRules {
     fun setStatus(
         f: MemberForm, kennung: String, today: LocalDate, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD,
         statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD,
+        vorher: Austritt.Stand? = null, vorgaben: Map<String, de.vereinsmanager.core.antrag.BeitragsVorgabe> = emptyMap(),
     ): MemberForm {
         val (status, statusId) = Mitgliedsstatus.felder(statusListe, kennung)
         return if (status == "terminated") {
             feeFree(f).copy(status = status, statusId = statusId, type = "ausgetreten", exitDate = f.exitDate.ifEmpty { today.toString() })
         } else {
-            f.copy(status = status, statusId = statusId, type = if (Mitgliedsarten.istAustritt(f.type)) Mitgliedsarten.standard(arten) else f.type)
+            (if (Austritt.ausgetreten(f)) Austritt.zuruecknehmen(f, vorher, null, arten, vorgaben).first else f).copy(status = status, statusId = statusId)
         }
     }
 
     /** Eine beitragsfreie Art (bisher fest: Ehrenmitglied) setzt Beitrag 0, keine Zahlweise, beitragsfrei. */
-    fun setType(f: MemberForm, type: String, today: LocalDate, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD): MemberForm = when {
+    fun setType(
+        f: MemberForm, type: String, today: LocalDate, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD,
+        vorher: Austritt.Stand? = null, vorgaben: Map<String, de.vereinsmanager.core.antrag.BeitragsVorgabe> = emptyMap(),
+    ): MemberForm = when {
         Mitgliedsarten.istAustritt(type) ->
             feeFree(f).copy(type = type, status = "terminated", statusId = if (f.status == "terminated") f.statusId else "", exitDate = f.exitDate.ifEmpty { today.toString() })
+        Austritt.ausgetreten(f) -> Austritt.zuruecknehmen(f, vorher, type, arten, vorgaben).first.copy(status = "active", statusId = "")
         Mitgliedsarten.beitragsfrei(arten, type) -> feeFree(f).copy(type = type)
-        f.status == "terminated" -> f.copy(type = type, status = "active", statusId = "")
         else -> f.copy(type = type)
     }
 

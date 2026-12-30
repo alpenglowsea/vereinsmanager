@@ -57,7 +57,9 @@ import { customCategoryService } from './customCategoryService';
 import { planeBelegOrdner, planeUnterordner, belegArtVon, sollEinsortiertWerden, BelegArt } from '../utils/belegOrdner';
 import { wendeSammelAn } from '../utils/buchungSammel';
 import { wendeSammelRegelnAn, lokalesHeute } from '../utils/mitgliedRegeln';
-import { leseArten, ohneEhrenStatus } from '../utils/mitgliedsarten';
+import { istAusgetreten, standVorAustritt } from '../utils/austritt';
+import { istAustritt, leseArten, ohneEhrenStatus } from '../utils/mitgliedsarten';
+import { leseVorgaben } from '../utils/beitragsVorgaben';
 import { leseStatus, statusKennung } from '../utils/mitgliedsstatus';
 import { protokollWert } from '../utils/protokollWerte';
 import { beitragsBuchungen } from './beitragsBuchung';
@@ -942,6 +944,11 @@ export const StorageService = {
 
     const formatVal = (field: string, val: unknown) => protokollWert(field, val, arten, statusListe);
 
+    // Für zurückgenommene Austritte: früherer Beitrag aus dem Protokoll, sonst die Beitragsvorgabe
+    const vorgaben = leseVorgaben(einstellungen.membershipFeeDefaults, arten);
+    const wirdAktiv = (updates.status && updates.status !== 'terminated') || (updates.membershipType && !istAustritt(updates.membershipType));
+    const protokoll = wirdAktiv && allMembers.some(m => idSet.has(m.id) && istAusgetreten(m)) ? await this.getAuditLogs() : [];
+
     for (const mem of allMembers) {
       if (!idSet.has(mem.id)) continue;
 
@@ -951,7 +958,10 @@ export const StorageService = {
       // Art, Status, Zahlweise, Zahlungsart, Beitrag und Austritt nach den
       // Regeln des Formulars (D-27, wie Android). Vorher setzte die
       // Sammelbearbeitung z. B. „gekündigt“, ließ aber Beitrag und Lastschrift stehen.
-      const regel = wendeSammelRegelnAn(memberCopy, updates, lokalesHeute(), arten);
+      const regel = wendeSammelRegelnAn(memberCopy, updates, lokalesHeute(), arten, {
+        vorher: istAusgetreten(memberCopy) ? standVorAustritt(protokoll, mem.id, arten) : null,
+        vorgaben
+      });
       const geregelt = regel.mitglied;
       if (regel.uebersprungen.length > 0) {
         gesperrt.push({ name: `${memberCopy.firstName} ${memberCopy.lastName}`.trim(), felder: regel.uebersprungen });

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -189,6 +190,7 @@ fun SitzungDetailScreen(model: AppModel, id: String, onEdit: () -> Unit, onDelet
     val s = model.sitzungen.firstOrNull { it.id == id }
     val context = LocalContext.current
     var meldung by remember { mutableStateOf<String?>(null) }
+    var unterschriftMeldung by remember { mutableStateOf<Pair<String, String>?>(null) }
     val exporter = rememberExporter(model) { meldung = it }
     var loeschen by remember { mutableStateOf(false) }
     var entsperren by remember { mutableStateOf(false) }
@@ -302,8 +304,17 @@ fun SitzungDetailScreen(model: AppModel, id: String, onEdit: () -> Unit, onDelet
                 val hinterlegt = if (sig == null && s.status != "cancelled") de.vereinsmanager.core.settings.VorstandsUnterschriften.fuerProtokoll(model.vorstand, name) else null
                 if (hinterlegt != null) KompaktKnopf(
                     "Hinterlegte Unterschrift einsetzen",
-                    { model.sitzungUnterschreiben(s.id, rolle, hinterlegt) { f -> meldung = f ?: "Unterschrift gespeichert." } }, Modifier.fillMaxWidth(), enabled = !model.busy,
+                    { model.sitzungUnterschreiben(s.id, rolle, hinterlegt) { f -> unterschriftMeldung = rolle to (f ?: "Unterschrift gespeichert.") } }, Modifier.fillMaxWidth(), enabled = !model.busy,
                 )
+                else if (sig == null && s.status != "cancelled") de.vereinsmanager.core.settings.VorstandsUnterschriften.protokollHinweis(model.vorstand, model.unterschriftOhneNamen != null, name)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = sc.onSurfaceVariant)
+                }
+                // Direkt bei der Unterschrift: Am Ende der Seite war die Meldung nicht zu sehen
+                unterschriftMeldung?.takeIf { it.first == rolle }?.let {
+                    val sichtbar = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                    androidx.compose.runtime.LaunchedEffect(it) { try { sichtbar.bringIntoView() } catch (e: Exception) { } }
+                    Text(it.second, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = sc.primary, modifier = Modifier.bringIntoViewRequester(sichtbar))
+                }
             }
             if (s.gesperrt) {
                 Text("Das Protokoll ist unterschrieben und gesperrt. Zum Ändern müssen die Unterschriften erst entfernt werden.", style = MaterialTheme.typography.bodySmall, color = sc.onSurfaceVariant)
@@ -331,7 +342,7 @@ fun SitzungDetailScreen(model: AppModel, id: String, onEdit: () -> Unit, onDelet
     unterschreibt?.let { rolle ->
         UnterschriftDialog(onDismiss = { unterschreibt = null }) { u: Unterschrift ->
             unterschreibt = null
-            model.sitzungUnterschreiben(s.id, rolle, u) { f -> meldung = f ?: "Unterschrift gespeichert." }
+            model.sitzungUnterschreiben(s.id, rolle, u) { f -> unterschriftMeldung = rolle to (f ?: "Unterschrift gespeichert.") }
         }
     }
     pdfWahl?.let { art ->
@@ -346,7 +357,7 @@ fun SitzungDetailScreen(model: AppModel, id: String, onEdit: () -> Unit, onDelet
         AlertDialog(
             onDismissRequest = { entsperren = false }, title = { Text("Unterschriften entfernen?") },
             text = { Text("Alle Unterschriften werden gelöscht, das Protokoll wird änderbar" + (if (s.status == "approved") " und geht auf „In Vorprüfung“ zurück" else "") + ". " + (if (s.dokumentId.isNotEmpty()) "Das archivierte PDF bleibt im Dokumentenarchiv, wird aber nicht mehr mit der Sitzung verbunden. " else "") + "Danach muss neu unterschrieben werden.") },
-            confirmButton = { TextButton(onClick = { entsperren = false; model.sitzungEntsperren(s.id) { f -> meldung = f ?: "Unterschriften entfernt." } }) { Text("Entfernen", color = MaterialTheme.colorScheme.error) } },
+            confirmButton = { TextButton(onClick = { entsperren = false; unterschriftMeldung = null; model.sitzungEntsperren(s.id) { f -> meldung = f ?: "Unterschriften entfernt." } }) { Text("Entfernen", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { entsperren = false }) { Text("Abbrechen") } },
         )
     }

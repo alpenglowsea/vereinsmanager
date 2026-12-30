@@ -30,9 +30,10 @@ Port (3170). Die echten Vereinsdaten sind nicht beteiligt.
 | 06 | Minderungs-Hinweis: Lage und Breite, Einzelbuchung (breit und schmal) und Splittbuchung |
 | 07 | Splittbuchung: Teil 1 übernimmt die gewählten Angaben, Bearbeitetes bleibt, erneutes Speichern ändert nichts, Artwechsel nach dem Aufteilen |
 | 08 | „+ Kontakt“ in Buchungen, Rechnungen, Spenden: Abbrechen, Anlegen als Privatperson, Anschrift, Schildchen springt um; kein Knopf bei Mitgliedern |
-| 09 | Einstellungen: Reiter, „Finanzen“, Eingaben über Reiter hinweg, Fehlermeldung nennt den Reiter, nach Neustart |
-| 10 | Eigener Mitgliedschaftsstatus: anlegen, doppelter Name, Formular, Historie, Filter, CSV, Löschen mit Verschieben |
-| 11 | Unterschriften des Vorstands: zuordnen, zeichnen, Dokumente wählen, ins Protokoll einsetzen |
+| 09 | Einstellungen: Reiter, „Speichern“ in der Kopfzeile, „Finanzen“, Eingaben über Reiter hinweg, Fehlermeldung nennt den Reiter, nach Neustart |
+| 10 | Eigener Mitgliedschaftsstatus: anlegen, doppelter Name, Formular, Historie, Filter, CSV, Löschen mit Verschieben, verworfenes Verschieben (auch bei Mitgliedsarten) |
+| 11 | Unterschriften des Vorstands: zuordnen, zeichnen, Dokumente wählen, ins Protokoll einsetzen, Hinweis bei anderem Namen, dunkles Design |
+| 12 | Austritt zurücknehmen: verklickt, später, ohne früheren Beitrag, Sammelbearbeitung |
 
 In jeder Prüfung nebenbei: keine Programmfehler, keine Fehler in der Konsole, keine Verbindung nach draußen.
 
@@ -42,7 +43,7 @@ Läuft auf GitHub in einem Android-Emulator, nur auf Knopfdruck: Actions → „
 löst nichts aus. Geprüft werden die Rechentests, das Übersetzen und die Bedienung mit dem Testverein
 (`android/app/src/androidTest/…/HandyBedienungTest.kt`): alle Bereiche öffnen, Buchung mit neuem Kontakt, Splittbuchung
 (auch mit Artwechsel), Kontakt aus Rechnung und Spende samt Anschrift, Filter in allen Listen, Einstellungen mit „Finanzen“, eigener
-Mitgliedschaftsstatus, Unterschriften des Vorstands. Fehler stehen auf der Seite des Laufs, Bilder unter „Artifacts“.
+Mitgliedschaftsstatus, Austritt zurücknehmen, Unterschriften des Vorstands. Fehler stehen auf der Seite des Laufs, Bilder unter „Artifacts“.
 
 **Nie auf dem eigenen Handy starten:** Die Bedienprüfung ersetzt den Bestand der App durch den Testverein. Ohne den
 Schalter `testverein=ja`, den nur der Ablauf auf GitHub setzt, bricht sie deshalb ab.

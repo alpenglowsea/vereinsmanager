@@ -53,6 +53,7 @@ import de.vereinsmanager.android.AppModel
 import de.vereinsmanager.core.members.FormTab
 import de.vereinsmanager.core.members.MemberForm
 import de.vereinsmanager.core.members.MemberLabels
+import de.vereinsmanager.core.members.Austritt
 import de.vereinsmanager.core.members.MemberRules
 import de.vereinsmanager.core.members.MitgliedsArt
 import de.vereinsmanager.core.members.Mitgliedsarten
@@ -176,6 +177,19 @@ fun MemberFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier:
         )
     }
     var tab by remember { mutableStateOf(FormTab.BASIS) }
+    // Stand vor einem Austritt: hier im Formular gemerkt, bei schon Ausgetretenen aus dem Protokoll. Beim Zurücknehmen kommt er wieder.
+    var vorAustritt by remember(id) { mutableStateOf<Austritt.Stand?>(null) }
+    var austrittHinweis by remember(id) { mutableStateOf<Austritt.Herkunft?>(null) }
+    fun wechsle(neu: (Austritt.Stand?, Map<String, de.vereinsmanager.core.antrag.BeitragsVorgabe>) -> MemberForm) {
+        val warRaus = Austritt.ausgetreten(f)
+        val vorgaben = if (warRaus) model.antragEinstellungen().beitraege else emptyMap()
+        val vorher = if (warRaus) vorAustritt ?: id?.let { model.standVorAustritt(it) } else null
+        val g = neu(vorher, vorgaben)
+        val istRaus = Austritt.ausgetreten(g)
+        if (!warRaus && istRaus) vorAustritt = Austritt.stand(f)
+        austrittHinweis = if (warRaus && !istRaus) Austritt.zuruecknehmen(f, vorher, g.type, model.arten, vorgaben).second else if (istRaus) null else austrittHinweis
+        f = g
+    }
     // Nach dem ersten Speichern-Versuch wird laufend neu geprüft: Behobene Fehler verschwinden sofort.
     var versucht by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -255,10 +269,21 @@ fun MemberFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier:
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(vertical = 6.dp),
                     ) else Auswahl("Sparte", departmentOptions, f.department) { f = f.copy(department = it) }
                     val statusJetzt = de.vereinsmanager.core.members.Mitgliedsstatus.kennung(model.statusListe, f.status, f.statusId)
-                    Auswahl("Status", de.vereinsmanager.core.members.Mitgliedsstatus.auswahl(model.statusListe, statusJetzt), statusJetzt) { f = MemberRules.setStatus(f, it, today, model.arten, model.statusListe) }
-                    Auswahl("Mitgliedschaftstyp", typAuswahl(model.arten, f.type), f.type) {
+                    Auswahl("Status", de.vereinsmanager.core.members.Mitgliedsstatus.auswahl(model.statusListe, statusJetzt), statusJetzt) { k ->
+                        wechsle { vorher, vorgaben -> MemberRules.setStatus(f, k, today, model.arten, model.statusListe, vorher, vorgaben) }
+                    }
+                    Auswahl("Mitgliedschaftstyp", typAuswahl(model.arten, f.type), f.type) { typ ->
                         // Bei einem neuen Mitglied kommen Betrag und Zahlweise aus der Vorgabe der Art; bestehende behalten ihren Beitrag (D-94)
-                        f = MemberRules.setType(f, it, today, model.arten).let { g -> if (existing == null) MemberRules.mitVorgabe(g, model.antragEinstellungen().beitraege) else g }
+                        wechsle { vorher, vorgaben ->
+                            MemberRules.setType(f, typ, today, model.arten, vorher, vorgaben).let { g -> if (existing == null && !Austritt.ausgetreten(f)) MemberRules.mitVorgabe(g, model.antragEinstellungen().beitraege) else g }
+                        }
+                    }
+                    austrittHinweis?.let { h ->
+                        Text(
+                            if (h == Austritt.Herkunft.VORHER) "Austritt zurückgenommen: Beitrag und Zahlungsart sind wieder wie vor dem Austritt. Bitte kurz prüfen."
+                            else "Austritt zurückgenommen: Der frühere Beitrag ist nicht bekannt, eingetragen ist die Beitragsvorgabe der Mitgliedsart. Bitte Beitrag und Zahlungsart prüfen.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(vertical = 6.dp),
+                        )
                     }
                     DatumFeld("Eintrittsdatum *", f.entryDate, errors["entryDate"]) { f = f.copy(entryDate = it) }
                     DatumFeld(

@@ -21,7 +21,7 @@ const rand = 'border-slate-300 dark:border-slate-700';
 const verhalten = (b: MembershipStatus) => VERHALTEN.find(v => v.basis === b)!;
 const mitglieder = (n: number) => (n === 1 ? '1 Mitglied' : `${n} Mitglieder`);
 
-/** Mitgliedschaftsstatus bearbeiten (Wunsch Johannes, 30.12.2026). Gilt erst mit „Speichern“ unten auf der Seite. */
+/** Mitgliedschaftsstatus bearbeiten (Wunsch Johannes, 30.12.2026). Gilt erst mit „Speichern“ oben in der Kopfzeile. */
 export const MitgliedsstatusKarte: React.FC<Props> = ({ liste, onListe, fehler, members, verschiebungen, onVerschiebungen }) => {
   const [neuName, setNeuName] = useState('');
   const [neuBasis, setNeuBasis] = useState<MembershipStatus>('active');

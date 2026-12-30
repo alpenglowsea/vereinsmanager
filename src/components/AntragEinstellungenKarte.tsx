@@ -138,7 +138,7 @@ export const AntragEinstellungenKarte: React.FC<{
         <button type="button" onClick={() => onSatzung(STANDARD_SATZUNG)} className="inline-flex items-center gap-1 text-2xs font-bold text-blue-700 dark:text-blue-400 hover:underline">
           <RotateCcw className="w-3 h-3" /> Standardtext wiederherstellen
         </button>
-        <p className="text-2xs text-slate-500 dark:text-slate-400">Die Texte gelten nach „Vereinsstammdaten speichern“ unten auf der Seite.</p>
+        <p className="text-2xs text-slate-500 dark:text-slate-400">Die Texte gelten nach „Speichern“ oben in der Kopfzeile.</p>
       </div>
 
       <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">

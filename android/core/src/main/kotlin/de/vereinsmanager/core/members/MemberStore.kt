@@ -125,9 +125,14 @@ object MemberStore {
         var skipped = 0
         val arten = Mitgliedsarten.lesen(store)
         val statusListe = Mitgliedsstatus.lesen(store)
+        // Für zurückgenommene Austritte: früherer Beitrag aus dem Protokoll, sonst die Beitragsvorgabe
+        val vorgaben = de.vereinsmanager.core.antrag.AntragEinstellungenStore.lesen(store).beitraege
+        val protokoll by lazy { store.all(LOG) }
         for (id in ids) {
             val alt = store.get(AREA, id) ?: throw IllegalArgumentException("Mitglied nicht gefunden.")
-            val res = MemberBulk.anwenden(MemberRules.von(Member.from(alt)), edit, now.toLocalDate(), arten, statusListe)
+            val form = MemberRules.von(Member.from(alt))
+            val vorher = if ((edit.status != null || edit.type != null) && Austritt.ausgetreten(form)) Austritt.ausProtokoll(protokoll, id, arten) else null
+            val res = MemberBulk.anwenden(form, edit, now.toLocalDate(), arten, statusListe, vorher, vorgaben)
             if (res.feeSkipped) skipped++
             val neu = MemberDocument.build(res.form, alt, now)
             val log = MemberAudit.geaendert(alt, neu, now, sammel = true, arten = arten, statusListe = statusListe)

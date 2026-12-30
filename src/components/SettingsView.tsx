@@ -1,5 +1,6 @@
 import { spartenVerwendung, spartenSperrText } from '../utils/loeschRegeln';
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ClubSettings, Address, BoardMember, ColorSchemeId, FontChoiceId, InvoiceTemplateSettings, Member } from '../types';
 
 // Feste leere Liste als Vorgabe (eine neue [] je Zeichnen löste früher Endlosschleifen aus)
@@ -70,7 +71,8 @@ import {
   Lock,
   FileText,
   Pencil,
-  ArchiveRestore
+  ArchiveRestore,
+  Save
 } from 'lucide-react';
 
 import { lokalesHeute } from '../utils/mitgliedRegeln';
@@ -99,6 +101,8 @@ interface SettingsViewProps {
   onThemeChange: (theme: 'light' | 'dark' | 'system') => void;
   initialTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
+  /** Platz in der Kopfzeile der App für den Knopf „Speichern“ */
+  kopfPlatz?: HTMLElement | null;
 }
 
 export const parseClubAddress = (addr: Address | string | undefined): Address => {
@@ -199,6 +203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onThemeChange,
   initialTab,
   onTabChange,
+  kopfPlatz
 }) => {
   // Tab sequence:
   // 1. Allgemeine Einstellungen
@@ -289,9 +294,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Club Save Feedback State
   const [isSavingClub, setIsSavingClub] = useState(false);
   const [clubSaveSuccess, setClubSaveSuccess] = useState(false);
-  const [clubSaveFeedbackText, setClubSaveFeedbackText] = useState<string | null>(null);
-  // Warum nicht gespeichert wurde; steht neben dem Knopf, weil die Meldung
-  // oben auf der Seite beim Speichern nicht zu sehen ist (T-73, T-74).
+  // Warum nicht gespeichert wurde; steht am Knopf in der Kopfzeile, weil die Meldung
+  // oben auf der Seite nach dem Scrollen nicht zu sehen ist (T-73, T-74).
   const [clubSaveFehler, setClubSaveFehler] = useState<string | null>(null);
 
   useEffect(() => {
@@ -304,7 +308,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setVorgaben(vorgabenAlsEingabe(settings));
     setArten(leseArten(settings.membershipTypes));
     setStatusListe(leseStatus(settings.membershipStatuses));
-    // Mit der Liste sind auch die vorgemerkten Umzüge verworfen
+    // Mit den Listen sind auch die vorgemerkten Umzüge verworfen
+    setVerschiebungen({});
     setStatusVerschiebungen({});
     setOhneNamen(unterschriftOhneNamen(settings));
     const e = leseAntragEinstellungen(settings);
@@ -587,18 +592,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (umzuege.length + statusUmzuege.length > 0) onDataReload?.(true);
       setIsSavingClub(false);
       setClubSaveSuccess(true);
-      setClubSaveFeedbackText('Alle Angaben übernommen.');
       setStatusMsg({ type: 'success', text: 'Einstellungen & Vereinsstammdaten wurden erfolgreich gespeichert.' });
 
       setTimeout(() => {
         setClubSaveSuccess(false);
-        setClubSaveFeedbackText(null);
       }, 4000);
       setTimeout(() => setStatusMsg(null), 3500);
     } catch (err: any) {
       setIsSavingClub(false);
-      setStatusMsg({ type: 'error', text: err?.message || 'Fehler beim Speichern der Vereinsstammdaten.' });
-      setTimeout(() => setStatusMsg(null), 4000);
+      setClubSaveFehler(err?.message || 'Fehler beim Speichern der Vereinsstammdaten.');
     }
   };
 
@@ -769,7 +771,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         // dabei gingen auch alle anderen noch nicht gespeicherten Eingaben mit
         // (D-145). Jetzt gilt das Logo erst nach „Speichern“.
         setFormData(prev => ({ ...prev, clubLogoUrl: result }));
-        setStatusMsg({ type: 'info', text: 'Logo ausgewählt. Es wird übernommen, sobald Sie unten auf „Speichern“ klicken.' });
+        setStatusMsg({ type: 'info', text: 'Logo ausgewählt. Es wird übernommen, sobald Sie oben auf „Speichern“ klicken.' });
         setTimeout(() => setStatusMsg(null), 5000);
       }
     };
@@ -778,7 +780,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleRemoveLogo = () => {
     setFormData(prev => ({ ...prev, clubLogoUrl: undefined }));
-    setStatusMsg({ type: 'info', text: 'Logo entfernt. Das Standard-Logo gilt, sobald Sie unten auf „Speichern“ klicken.' });
+    setStatusMsg({ type: 'info', text: 'Logo entfernt. Das Standard-Logo gilt, sobald Sie oben auf „Speichern“ klicken.' });
     setTimeout(() => setStatusMsg(null), 5000);
   };
 
@@ -1587,7 +1589,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* REITER 2 UND 3: VEREINSSTAMMDATEN, FINANZEN. Ein Formular: „Speichern“ sichert die Eingaben beider Reiter. */}
       {(activeTab === 'club' || activeTab === 'finance') && (
         <>
-        <form onSubmit={handleSaveClub} className="space-y-5 animate-in fade-in duration-150">
+        {kopfPlatz && createPortal(
+          <div className="relative">
+            {/* Der Knopf steht in der Kopfzeile der App, das Formular in der Seite; `form` verbindet beide. */}
+            <button
+              type="submit"
+              form="vereins-formular"
+              disabled={isSavingClub}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors shadow-sm flex items-center gap-2 cursor-pointer text-white ${
+                clubSaveSuccess ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+              title="Speichert die Eingaben in „Vereinsstammdaten“ und „Finanzen“"
+            >
+              {isSavingClub ? <RefreshCw className="w-4 h-4 animate-spin" /> : clubSaveSuccess ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+              <span aria-live="polite">{isSavingClub ? 'Wird gespeichert…' : clubSaveSuccess ? 'Gespeichert' : 'Speichern'}</span>
+            </button>
+            {clubSaveFehler && (
+              <div role="alert" className="absolute right-0 top-full mt-3 w-80 max-w-[85vw] p-3 bg-rose-50 dark:bg-rose-950 border border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 rounded-xl text-xs font-semibold flex items-start gap-2 shadow-lg">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <span className="flex-1">{clubSaveFehler}</span>
+                <button type="button" onClick={() => setClubSaveFehler(null)} aria-label="Meldung schließen" className="shrink-0">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>,
+          kopfPlatz
+        )}
+        <form id="vereins-formular" onSubmit={handleSaveClub} className="space-y-5 animate-in fade-in duration-150">
           {activeTab === 'club' && (<>
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1626,7 +1655,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </p>
                     {(formData.clubLogoUrl || '') !== (settings.clubLogoUrl || '') && (
                       <p className="text-2xs font-semibold text-amber-700 dark:text-amber-300 mt-1">
-                        Noch nicht gespeichert – das Logo gilt erst nach „Speichern“ unten auf der Seite.
+                        Noch nicht gespeichert – das Logo gilt erst nach „Speichern“ oben in der Kopfzeile.
                       </p>
                     )}
                   </div>
@@ -2376,62 +2405,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
           </div>
           </>)}
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-          <div className="pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            {/* Inline Feedback Banner directly in view of the user */}
-            <div className="flex-1">
-              {clubSaveFehler && (
-                <div className="p-3 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 rounded-xl text-xs font-semibold flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-                  <span>{clubSaveFehler}</span>
-                </div>
-              )}
-              {clubSaveFeedbackText && (
-                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2 shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <div>
-                    <span className="font-bold block">Erfolgreich gespeichert!</span>
-                    <span className="text-2xs text-emerald-700 dark:text-emerald-300">
-                      {clubSaveFeedbackText} Gesichert sind die Eingaben in „Vereinsstammdaten“ und „Finanzen“.
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Save Button with Interactive Feedback & Spinner */}
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="submit"
-                disabled={isSavingClub}
-                className={`px-6 py-3 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer ${
-                  clubSaveSuccess
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/60 shadow-emerald-600/20'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white'
-                }`}
-                title="Speichert die Eingaben in „Vereinsstammdaten“ und „Finanzen“"
-              >
-                {isSavingClub ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Wird gespeichert...</span>
-                  </>
-                ) : clubSaveSuccess ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Erfolgreich gespeichert!</span>
-                  </>
-                ) : (
-                  <>
-                    <Building className="w-4 h-4" />
-                    <span>{activeTab === 'finance' ? 'Finanzangaben speichern' : 'Vereinsstammdaten speichern'}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-          </div>
         </form>
         {/* Eigene Karte außerhalb des Formulars: Ihre Änderungen gelten sofort, ohne „Speichern“. */}
         {activeTab === 'finance' && (

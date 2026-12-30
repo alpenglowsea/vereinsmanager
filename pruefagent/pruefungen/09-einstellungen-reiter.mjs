@@ -16,6 +16,13 @@ export async function pruefe(p) {
   }
   await p.bild('verein-oben');
 
+  // „Speichern“ steht in der Kopfzeile und bleibt beim Hinunterrollen im Bild; unten gibt es keinen zweiten Knopf
+  await s.locator('[data-karte="mitgliedsstatus"]').scrollIntoViewIfNeeded();
+  const lage = await p.speichernKnopf().boundingBox();
+  p.wahr('„Speichern“ nach dem Rollen nicht im Kopf zu sehen', lage && lage.y >= 0 && lage.y < 64);
+  p.gleich('Speichern-Knöpfe in der Seite', await s.locator('form#vereins-formular button[type=submit]').count(), 0);
+  await p.bild('speichern-oben');
+
   // Eingabe in den Vereinsstammdaten darf beim Wechsel zum Reiter Finanzen nicht verloren gehen
   await p.feld(/Vereinsname|Name des Vereins/).fill('TSV Agent 1921');
   await p.knopf('3. Finanzen').click();
@@ -25,7 +32,7 @@ export async function pruefe(p) {
   await p.bild('finanzen');
   await p.feld('Zuständiges Finanzamt').fill('Finanzamt Agentenstadt');
   await p.feld('Vereins-BIC').fill('GENODEF1AGT');
-  await p.knopf('Finanzangaben speichern').click();
+  await p.speichernKnopf().click();
   const e = await p.warteAufDaten('Finanzangaben', 'settings', x => x.taxOffice === 'Finanzamt Agentenstadt');
   p.gleich('BIC gespeichert', e.creditorBic, 'GENODEF1AGT');
   p.gleich('Eingabe aus dem anderen Reiter mitgespeichert', e.clubName, 'TSV Agent 1921');
@@ -37,8 +44,9 @@ export async function pruefe(p) {
   await karte.getByLabel('Name des Status').nth(1).fill('');
   await p.knopf('3. Finanzen').click();
   await p.feld('Zuständiges Finanzamt').fill('Finanzamt Falsch');
-  await p.knopf('Finanzangaben speichern').click();
+  await p.speichernKnopf().click();
   await s.getByText(/Nicht gespeichert: Bitte im Reiter „Vereinsstammdaten“/).waitFor();
+  await p.bild('fehler-am-knopf');
   await s.waitForTimeout(500);
   p.gleich('Trotz Fehler gespeichert', (await p.daten('settings')).filter(x => x.taxOffice === 'Finanzamt Falsch').length, 0);
 
@@ -46,6 +54,11 @@ export async function pruefe(p) {
   await s.reload();
   await p.bereit();
   await p.menue('Einstellungen');
+  await p.knopf('3. Finanzen').click();
+  for (const r of ['1. Allgemeine Einstellungen', '4. Datensicherung und Import', '5. Problem melden']) {
+    await p.knopf(r).click();
+    p.gleich(`„Speichern“ im Kopf bei „${r}“`, await p.speichernKnopf().count(), 0);
+  }
   await p.knopf('3. Finanzen').click();
   p.gleich('Finanzamt nach Neustart', await p.feld('Zuständiges Finanzamt').inputValue(), 'Finanzamt Agentenstadt');
   await s.emulateMedia({ colorScheme: 'dark' });

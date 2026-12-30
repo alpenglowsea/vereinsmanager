@@ -3,7 +3,9 @@
  * Vorbild der Android-Fassung. Ohne Datenbank, damit sie sich prüfen lassen.
  */
 import type { FeePeriod, Member, MemberBulkUpdates, MembershipStatus, PaymentMethod } from '../types';
-import { MitgliedsArt, STANDARD_ARTEN, artName, istAustritt, istBeitragsfrei, standardArt } from './mitgliedsarten';
+import { MitgliedsArt, STANDARD_ARTEN, artName, istAustritt, istBeitragsfrei } from './mitgliedsarten';
+import { STANDARD_VORGABEN, type BeitragsVorgaben } from './beitragsVorgaben';
+import { austrittZuruecknehmen, istAusgetreten, type StandVorAustritt } from './austritt';
 
 // ---------------------------------------------------------------------------
 // Deutsche Begriffe (D-29: das Stammblatt zeigte ACTIVE, FULL, SEPA …)
@@ -88,20 +90,24 @@ export function wendeSammelRegelnAn(
   alt: Member,
   u: Pick<MemberBulkUpdates, 'membershipType' | 'status' | 'statusId' | 'feePeriod' | 'paymentMethod' | 'feeAmount' | 'exitDate'>,
   heute: string,
-  arten: readonly MitgliedsArt[] = STANDARD_ARTEN
+  arten: readonly MitgliedsArt[] = STANDARD_ARTEN,
+  /** Für zurückgenommene Austritte: Stand vor dem Austritt und Beitragsvorgaben (`austritt.ts`) */
+  zurueck: { vorher: StandVorAustritt | null; vorgaben: BeitragsVorgaben } = { vorher: null, vorgaben: STANDARD_VORGABEN }
 ): { mitglied: Member; uebersprungen: string[] } {
   let m: Member = { ...alt };
   const uebersprungen: string[] = [];
 
   if (u.membershipType !== undefined && u.membershipType !== m.membershipType) {
     if (istAustritt(u.membershipType)) m = { ...austreten(m, heute), membershipType: u.membershipType };
+    else if (istAusgetreten(m)) m = { ...m, ...austrittZuruecknehmen(m, zurueck.vorher, u.membershipType, arten, zurueck.vorgaben).felder, status: 'active', statusId: undefined };
     // Beitragsfreie Art (z. B. Ehrenmitglied): Beitrag 0, keine Zahlweise, beitragsfrei
     else if (istBeitragsfrei(arten, u.membershipType)) m = { ...m, membershipType: u.membershipType, feeAmount: 0, feePeriod: 'none', paymentMethod: 'exempt' };
-    else m = { ...m, membershipType: u.membershipType, ...(m.status === 'terminated' ? { status: 'active' as const, statusId: undefined } : {}) };
+    else m = { ...m, membershipType: u.membershipType };
   }
   if (u.status !== undefined && (u.status !== m.status || u.statusId !== m.statusId)) {
     if (u.status === 'terminated') m = { ...austreten(m, heute), statusId: u.statusId };
-    else m = { ...m, status: u.status, statusId: u.statusId, membershipType: istAustritt(m.membershipType) ? standardArt(arten) : m.membershipType };
+    else if (istAusgetreten(m)) m = { ...m, ...austrittZuruecknehmen(m, zurueck.vorher, undefined, arten, zurueck.vorgaben).felder, status: u.status, statusId: u.statusId };
+    else m = { ...m, status: u.status, statusId: u.statusId };
   }
   if (u.feePeriod !== undefined && u.feePeriod !== m.feePeriod) {
     if (zahlweiseGesperrt(m)) uebersprungen.push('Zahlweise');

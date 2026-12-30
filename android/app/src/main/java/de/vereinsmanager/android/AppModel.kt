@@ -1696,6 +1696,8 @@ class AppModel(private val appContext: Context) {
 
     fun gegenstaende(): List<Gegenstand> = MemberMaterial.gegenstaende(store)
     fun ausgaben(memberId: String): List<Ausgabe> = MemberMaterial.ausgaben(store, memberId)
+    /** Beitrag, Zahlweise und Art vor dem letzten Austritt laut Protokoll; für das Zurücknehmen im Formular. */
+    fun standVorAustritt(memberId: String) = de.vereinsmanager.core.members.Austritt.ausProtokoll(store.all(MemberStore.LOG), memberId, arten)
     fun historie(memberId: String): List<VerlaufEintrag> = MemberHistory.fuer(store, memberId)
 
     /** Speichert eine Ausgabe; gibt null bei Erfolg zurück, sonst den Fehlertext. */

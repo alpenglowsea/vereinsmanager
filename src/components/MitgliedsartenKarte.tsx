@@ -35,7 +35,7 @@ const knopf =
 /**
  * Mitgliedsarten bearbeiten (Wunsch Johannes, 25.11.2026): Name, Beitragsvorgabe
  * und drei Schalter je Art, Reihenfolge, neue Art, löschen mit Vorschlag zum
- * Verschieben. Gilt erst mit „Speichern“ unten auf der Seite.
+ * Verschieben. Gilt erst mit „Speichern“ oben in der Kopfzeile.
  */
 export const MitgliedsartenKarte: React.FC<Props> = ({ arten, onArten, vorgaben, onVorgaben, fehler, members, verschiebungen, onVerschiebungen }) => {
   const [neuName, setNeuName] = useState('');

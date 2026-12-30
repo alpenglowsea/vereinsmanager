@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ordneZu, protokollUnterschrift, setzeDokument, setzeUnterschrift, spendenUnterschrift, unterschriftFuer, unterschriftOhneNamen
+  ordneZu, protokollHinweis, protokollUnterschrift, setzeDokument, setzeUnterschrift, spendenUnterschrift, unterschriftFuer, unterschriftOhneNamen
 } from './vorstandsUnterschriften';
 import type { BoardMember } from '../types';
 
@@ -40,5 +40,18 @@ describe('Unterschriften der Vorstandsmitglieder', () => {
     expect(spendenUnterschrift(l, null)).toEqual(alt);
     // Person gelöscht: Die Unterschrift verschwindet mit ihr
     expect(spendenUnterschrift([vorstand[0]], null)).toBeUndefined();
+  });
+  it('Reihenfolge, Titel und Großschreibung des Namens zählen im Protokoll nicht', () => {
+    const l = setzeDokument(setzeUnterschrift(vorstand, 'a', u(0.1)), 'a', 'protocol', true);
+    for (const n of ['Berg, Anna', 'Dr. Anna Berg', 'anna  BERG']) expect(protokollUnterschrift(l, n)).toEqual(u(0.1));
+    expect(protokollUnterschrift(l, 'Anna Bergmann')).toBeNull();
+  });
+  it('sagt, warum im Protokoll nichts einzusetzen ist', () => {
+    const l = setzeUnterschrift(vorstand, 'a', u(0.1));
+    expect(protokollHinweis(l, false, 'Anna Berg')).toContain('nicht für Protokolle freigegeben');
+    expect(protokollHinweis(l, false, 'Bernd Tal')).toContain('nur für Anna Berg');
+    expect(protokollHinweis(setzeDokument(l, 'a', 'protocol', true), false, 'Anna Berg')).toBeNull();
+    expect(protokollHinweis(vorstand, true, 'Anna Berg')).toContain('gehört noch niemandem');
+    expect(protokollHinweis(vorstand, false, 'Anna Berg')).toBeNull();
   });
 });

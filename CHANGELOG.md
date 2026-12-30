@@ -176,6 +176,22 @@ nimmt auf. Regeln in `src/utils/antragRegeln.ts`, PDF-Aufbau in
   nicht mehr geschrieben; in älteren Dateien überlesen. Die Datenbank
   entfernt die beiden Bereiche samt Inhalt beim ersten Start (Version 10).
 
+### Austritt zurücknehmen, „Speichern“ in der Kopfzeile, Unterschrift im Protokoll (30.12.2026)
+
+- **Austritt zurücknehmen** (Desktop und Handy; Formular, Sammelbearbeitung, Verschieben eines Status): Das Austrittsdatum
+  fällt weg, und Art, Beitrag, Zahlweise und Zahlungsart sind wieder wie vor dem Austritt. Vorher blieb das Mitglied bei Beitrag
+  0 und „beitragsfrei“ und wurde nie eingezogen. Der frühere Stand kommt aus der Historie; fehlt er dort, gilt die
+  Beitragsvorgabe der Mitgliedsart. Das Formular sagt, was davon zutrifft. Regeln: `utils/austritt.ts`, Handy `Austritt.kt`.
+- **Einstellungen am Desktop:** Der Knopf „Speichern“ für Vereinsstammdaten und Finanzen steht in der Kopfzeile der App und
+  bleibt beim Rollen im Bild (Wunsch Johannes). Warum etwas nicht gespeichert wurde, steht direkt darunter.
+- **Unterschrift im Protokoll:** Zeichenfeld und Unterschrift stehen auch im dunklen Design auf Weiß. Lässt sich die
+  hinterlegte Unterschrift nicht einsetzen, steht jetzt da, warum (nicht freigegeben, anderer Name, niemandem zugeordnet).
+  „Lang, Franz“ und „Dr. Franz Lang“ gelten als Franz Lang. Am Desktop schlägt das Sitzungsformular die Namen des Vorstands
+  vor, und eine gezeichnete Unterschrift lässt sich durch die hinterlegte ersetzen.
+- **Mitgliedsarten am Desktop:** Ein vorgemerktes „Verschieben und löschen“ überlebte einen Designwechsel und lief beim
+  nächsten Speichern trotzdem. Es wird jetzt mit verworfen.
+- **Handy, Sitzung:** „Unterschrift gespeichert.“ stand am Ende der Seite außerhalb des Bildes, jetzt bei der Unterschrift.
+
 ### Eigene Mitgliedschaftsstatus, Unterschriften des Vorstands, Reiter „Finanzen“ (30.12.2026)
 
 Wünsche Johannes. Alles am Desktop **und** am Handy.

@@ -127,6 +127,11 @@ export class Pruefung {
     return this.seite.getByRole('button', { name: text }).last();
   }
 
+  /** „Speichern“ der Einstellungen; steht seit 30.12.2026 in der Kopfzeile der App. */
+  speichernKnopf() {
+    return this.seite.locator('header').getByRole('button', { name: 'Speichern', exact: true });
+  }
+
   /** Eingabefeld zu einer sichtbaren Beschriftung (die Beschriftungen sind im Code nicht verknüpft). */
   feld(beschriftung) {
     return this.seite.locator('label', { hasText: beschriftung }).last()

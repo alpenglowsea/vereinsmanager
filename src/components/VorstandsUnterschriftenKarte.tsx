@@ -13,7 +13,7 @@ interface Props {
   ungespeichert: boolean;
 }
 
-/** Unterschriften der Vorstandsmitglieder und in welche Dokumente sie kommen. Gilt erst mit „Speichern“ unten auf der Seite. */
+/** Unterschriften der Vorstandsmitglieder und in welche Dokumente sie kommen. Gilt erst mit „Speichern“ oben in der Kopfzeile. */
 export const VorstandsUnterschriftenKarte: React.FC<Props> = ({ vorstand, onVorstand, ohneNamen, onOhneNamen, ungespeichert }) => {
   const personen = vorstand.filter(m => m.name.trim());
   const [ziel, setZiel] = useState('');
@@ -33,7 +33,7 @@ export const VorstandsUnterschriftenKarte: React.FC<Props> = ({ vorstand, onVors
           unterschrieben: Dort erscheint beim Unterschreiben der Knopf „Hinterlegte Unterschrift einsetzen“. Die Unterschriften stehen auch in jeder Datensicherung.
         </p>
         {ungespeichert && (
-          <p className="text-2xs font-semibold text-amber-700 dark:text-amber-300 mt-1">Noch nicht gespeichert – gilt erst nach „Speichern“ unten auf der Seite.</p>
+          <p className="text-2xs font-semibold text-amber-700 dark:text-amber-300 mt-1">Noch nicht gespeichert – gilt erst nach „Speichern“ oben in der Kopfzeile.</p>
         )}
       </div>
 

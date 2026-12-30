@@ -20,7 +20,7 @@ import { MeetingPdfService, Briefpapier } from '../services/meetingPdfService';
 import { savePdfAs } from '../utils/fileExportHelper';
 import { bestaetige } from '../utils/dialoge';
 import { unterschriftAusZeichnung } from '../utils/unterschrift';
-import { protokollUnterschrift } from '../utils/vorstandsUnterschriften';
+import { protokollHinweis, protokollUnterschrift, unterschriftOhneNamen } from '../utils/vorstandsUnterschriften';
 import { unterschriftAlsPng } from '../utils/unterschriftBild';
 import {
   ROLLE_LEITUNG,
@@ -248,6 +248,10 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
   // Hinterlegte Unterschrift der unterzeichnenden Person, wenn sie „Sitzungsprotokoll“ erlaubt hat (Einstellungen → Vereinsstammdaten)
   const hinterlegt = protokollUnterschrift(clubSettings?.boardMembers, currentSignatoryName);
 
+  const hinweis = protokollHinweis(clubSettings?.boardMembers, Boolean(unterschriftOhneNamen(clubSettings)), currentSignatoryName);
+  // Schon dieselbe Unterschrift im Protokoll: nichts zu ersetzen
+  const schonEingesetzt = Boolean(hinterlegt && currentSignature && JSON.stringify(currentSignature.strokes) === JSON.stringify(hinterlegt.strokes));
+
   const handleHinterlegteEinsetzen = async () => {
     if (!hinterlegt) return;
     setIsSaving(true);
@@ -470,7 +474,7 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
                   Prüfung: {pruefText(pruefeUnterschrift(meeting, currentSignature))}.
                 </p>
               </div>
-              <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-2xs shrink-0 dark:bg-slate-900 dark:border-slate-800">
+              <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-2xs shrink-0">
                 <img
                   src={currentSignature.signatureDataUrl}
                   alt={`Unterschrift von ${currentSignatoryName}`}
@@ -488,6 +492,21 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
 
           {/* Canvas Signature Pad Area */}
           <div className={`space-y-2${abgesagt || !currentSignatoryName ? ' hidden' : ''}`}>
+            {hinterlegt && !schonEingesetzt && (
+              <button
+                type="button"
+                onClick={handleHinterlegteEinsetzen}
+                disabled={isSaving}
+                title={`Setzt die in den Einstellungen hinterlegte Unterschrift von ${currentSignatoryName} ein`}
+                className="mb-4 w-full flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 disabled:opacity-40 dark:text-blue-300 dark:bg-blue-950/40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span>{currentSignature ? 'Durch hinterlegte Unterschrift ersetzen' : 'Hinterlegte Unterschrift einsetzen'}</span>
+              </button>
+            )}
+            {hinweis && !currentSignature && (
+              <p className="mb-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 dark:text-amber-200 dark:bg-amber-950/40 dark:border-amber-800/60">{hinweis}</p>
+            )}
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5 dark:text-slate-200">
                 <PenTool className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
@@ -507,7 +526,7 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
             </div>
 
             {/* Canvas Box with baseline */}
-            <div className="relative border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/80 overflow-hidden shadow-inner group focus-within:border-rose-500 dark:border-slate-700 dark:bg-slate-800/80">
+            <div className="relative border-2 border-dashed border-slate-300 rounded-xl bg-white overflow-hidden shadow-inner group focus-within:border-rose-500 dark:border-slate-500">
               <canvas
                 ref={canvasRef}
                 onPointerDown={handlePointerDown}
@@ -520,7 +539,7 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
               />
 
               {/* Baseline guideline */}
-              <div className="absolute left-6 right-6 bottom-8 border-b border-slate-300/80 pointer-events-none flex items-center justify-between dark:border-slate-700">
+              <div className="absolute left-6 right-6 bottom-8 border-b border-slate-300/80 pointer-events-none flex items-center justify-between">
                 <span className="text-[10px] text-slate-400 select-none">
                   Unterschriftslinie
                 </span>
@@ -536,19 +555,6 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
                 </div>
               )}
             </div>
-
-            {hinterlegt && !currentSignature && (
-              <button
-                type="button"
-                onClick={handleHinterlegteEinsetzen}
-                disabled={isSaving}
-                title={`Setzt die in den Einstellungen hinterlegte Unterschrift von ${currentSignatoryName} ein`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg disabled:opacity-40 dark:text-blue-300 dark:bg-blue-950/40 dark:border-blue-800"
-              >
-                <PenTool className="w-3.5 h-3.5" />
-                <span>Hinterlegte Unterschrift einsetzen</span>
-              </button>
-            )}
 
             {/* Signature Save Button */}
             <div className="flex items-center justify-between pt-1">
