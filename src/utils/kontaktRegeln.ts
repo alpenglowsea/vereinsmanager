@@ -24,6 +24,12 @@ export function findeKontakt<K extends Pick<ClubContact, 'displayName' | 'compan
   return kontakte.find(k => [k.displayName, k.companyName, `${k.firstName || ''} ${k.lastName || ''}`].some(x => klein(x) === n));
 }
 
+/** Heißt ein Mitglied so („Vorname Nachname“)? Dann braucht es keinen Kontakt (wie am Handy). */
+export function istMitglied(members: readonly { firstName: string; lastName: string }[], name: string | undefined | null): boolean {
+  const n = klein(name);
+  return n !== '' && members.some(m => klein(`${m.firstName || ''} ${m.lastName || ''}`) === n);
+}
+
 /**
  * Gehört die Buchung zum Kontakt? Nur bei genau gleichem Namen (Anzeigename
  * oder Firma, ohne Rücksicht auf Groß-/Kleinschreibung) oder über die

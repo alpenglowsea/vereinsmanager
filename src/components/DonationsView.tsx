@@ -9,7 +9,9 @@ import {
   ClubContact,
   DonationReceipt,
   ClubSettings,
-  ClubDocument
+  ClubDocument,
+  Address,
+  Member
 } from '../types';
 import { downloadDonationReceiptPdf } from '../services/donationService';
 import { BestaetigungsDialog } from './BestaetigungsDialog';
@@ -44,6 +46,9 @@ import {
   AlertCircle,
   Loader2
 } from 'lucide-react';
+
+// Feste leere Liste, damit sich die Vorgabe nicht bei jedem Zeichnen ändert
+const KEINE_MITGLIEDER: Member[] = [];
 
 type DonationSortField =
   | 'receiptNumber'
@@ -135,7 +140,8 @@ interface DonationsViewProps {
   onViewDocument?: (doc: ClubDocument) => void;
   contacts?: ClubContact[];
   /** „+ Kontakt“ neben dem Spender, wie in der Buchungstabelle. */
-  onCreateContact?: (name: string) => void;
+  members?: Member[];
+  onCreateContact?: (name: string, adresse?: Address) => void;
 }
 
 export const DonationsView: React.FC<DonationsViewProps> = ({
@@ -147,6 +153,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
   onDeleteReceipt,
   onViewDocument,
   contacts = [],
+  members = KEINE_MITGLIEDER,
   onCreateContact,
 }) => {
   /**
@@ -995,7 +1002,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
                                   <span className="p-0.5 bg-slate-100 text-slate-700 rounded text-3xs font-semibold px-1 dark:bg-slate-700 dark:text-slate-200">Extern</span>
                                 )}
                                 <span>{receipt.donorName}</span>
-                                <KontaktSchild name={receipt.donorName} contacts={contacts} onAnlegen={onCreateContact} />
+                                <KontaktSchild name={receipt.donorName} contacts={contacts} members={members} onAnlegen={onCreateContact && (name => onCreateContact(name, receipt.donorAddress))} />
                               </div>
                               <div className="text-2xs text-slate-500 mt-0.5 dark:text-slate-400">
                                 {receipt.donorAddress.street} {receipt.donorAddress.houseNumber}, {receipt.donorAddress.zip} {receipt.donorAddress.city}

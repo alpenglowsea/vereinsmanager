@@ -35,6 +35,8 @@ interface ContactFormModalProps {
   initialName?: string;
   initialType?: ContactType;
   initialIban?: string;
+  /** Anschrift aus der Rechnung oder Spendenbescheinigung, von der aus der Kontakt angelegt wird */
+  initialAddress?: Address;
   onSave: (contact: ClubContact) => void;
   onClose: () => void;
 }
@@ -66,6 +68,7 @@ export const ContactFormModal: React.FC<ContactFormModalProps> = ({
   initialName,
   initialType,
   initialIban,
+  initialAddress,
   onSave,
   onClose
 }) => {
@@ -134,12 +137,14 @@ export const ContactFormModal: React.FC<ContactFormModalProps> = ({
   const [mobile, setMobile] = useState(contact?.mobile || '');
   const [website, setWebsite] = useState(contact?.website || '');
 
+  const vorgabe = contact?.address ?? initialAddress;
   const [address, setAddress] = useState<Address>({
-    street: contact?.address?.street || '',
-    houseNumber: contact?.address?.houseNumber || '',
-    zip: contact?.address?.zip || '12345',
-    city: contact?.address?.city || 'Musterstadt',
-    country: contact?.address?.country || 'Deutschland'
+    // Vorher standen hier „12345“ und „Musterstadt“ als echte Werte und wurden mitgespeichert
+    street: vorgabe?.street || '',
+    houseNumber: vorgabe?.houseNumber || '',
+    zip: vorgabe?.zip || '',
+    city: vorgabe?.city || '',
+    country: vorgabe?.country || 'Deutschland'
   });
 
   // Bank & Accounting details
@@ -364,7 +369,7 @@ export const ContactFormModal: React.FC<ContactFormModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
       <VeraenderbaresFenster kennung="kontakt"
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl my-8 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150 dark:bg-slate-900 dark:border-slate-800"
+        className="beispielfelder bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl my-8 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150 dark:bg-slate-900 dark:border-slate-800"
         role="dialog"
         aria-modal="true"
       >

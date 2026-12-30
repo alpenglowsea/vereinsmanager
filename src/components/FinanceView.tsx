@@ -13,7 +13,8 @@ import {
   TaxSphere,
   ReceiptAttachment,
   ClubContact,
-  TransactionBulkUpdates
+  TransactionBulkUpdates,
+  Member
 } from '../types';
 import { TAX_SPHERES } from '../data/taxSpheres';
 import { ExportService } from '../services/exportService';
@@ -48,6 +49,9 @@ import {
   Split
 } from 'lucide-react';
 import { bestaetige } from '../utils/dialoge';
+
+// Feste leere Liste, damit sich die Vorgabe nicht bei jedem Zeichnen ändert
+const KEINE_MITGLIEDER: Member[] = [];
 
 export type TransactionSortField =
   | 'date'
@@ -139,6 +143,7 @@ interface FinanceViewProps {
   accounts: FinancialAccount[];
   settings: ClubSettings;
   contacts?: ClubContact[];
+  members?: Member[];
   onOpenCreateContactFromTx?: (partnerName: string, isIncome: boolean) => void;
   onOpenCreateTx: () => void;
   onOpenEditTx: (tx: Transaction) => void;
@@ -160,6 +165,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   accounts,
   settings,
   contacts = [],
+  members = KEINE_MITGLIEDER,
   onOpenCreateContactFromTx,
   onOpenCreateTx,
   onOpenEditTx,
@@ -1241,6 +1247,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                                 <KontaktSchild
                                   name={tx.partner}
                                   contacts={contacts}
+                                  members={members}
                                   onAnlegen={
                                     onOpenCreateContactFromTx && (name => onOpenCreateContactFromTx(name, tx.type === 'income'))
                                   }

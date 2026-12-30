@@ -485,7 +485,7 @@ fun RechnungFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifie
                         OutlinedButton(onClick = { kontaktWahl = true }, enabled = model.rechnungKontakte().isNotEmpty()) { Text("Kontakt wählen") }
                     }
                     Feld("Name *", f.name, { f = f.copy(name = it, empfaengerArt = if (f.empfaengerId.isEmpty()) "custom" else f.empfaengerArt) })
-                    AlsKontaktAnlegen(model, f.name, "sponsor", firma = f.firma) { k -> f = f.copy(name = k.anzeigeName) }
+                    AlsKontaktAnlegen(model, f.name, "sponsor", firma = f.firma, anschrift = { it.copy(strasse = f.strasse.trim(), hausnummer = f.hausnummer.trim(), plz = f.plz.trim(), ort = f.ort.trim(), land = f.land.trim().ifEmpty { it.land }) }) { k -> f = f.copy(name = k.anzeigeName) }
                     Feld("Firma / Organisation", f.firma, { f = f.copy(firma = it) })
                     Feld("Ansprechpartner", f.ansprechpartner, { f = f.copy(ansprechpartner = it) })
                     Feld("Straße", f.strasse, { f = f.copy(strasse = it) })

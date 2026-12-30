@@ -554,3 +554,36 @@ nicht beitragsfreie Art; eine Art ohne Eintrag beginnt mit 0 € monatlich.
 `terminated`. Ein Mitglied mit `status: "honorary"` (ältere Bestände und Sicherungen) stellen beide Fassungen beim Start
 und nach dem Einspielen um: `status: "active"`, `membershipType: "honorary"` (außer bei einem Austrittsvermerk); der
 Beitrag bleibt unverändert.
+
+
+## 12. Mitgliedschaftsstatus und Unterschriften des Vorstands – Stand 30.12.2026 (ohne neue Formatversion)
+
+**Status.** In `settings` unter `membershipStatuses`, in der Reihenfolge der Anzeige:
+
+```json
+"membershipStatuses": [
+  { "id": "active", "name": "Aktiv", "basis": "active" },
+  { "id": "status-mk1x2y3z", "name": "Elternzeit", "basis": "suspended" }
+]
+```
+
+| Feld | Inhalt |
+| --- | --- |
+| `id` | Kennung. Die vier vorhandenen behalten `active`, `passive`, `suspended`, `terminated`; neue heißen `status-…`. |
+| `name` | Anzeigename, höchstens 40 Zeichen, unter den nicht gelöschten eindeutig (ohne Groß-/Kleinschreibung). |
+| `basis` | Verhalten: `active`, `passive`, `suspended` oder `terminated`. Bei den vier vorhandenen immer die eigene Kennung. |
+| `geloescht` | Gelöscht; bleibt in der Liste, damit Mitglieder ihren Namen behalten. Nie bei `active` und `terminated`. |
+
+Am Mitglied steht in `members[].status` weiterhin nur das Verhalten (dieselben vier Werte), ein eigener Status zusätzlich in
+`members[].statusId`. Ältere Fassungen rechnen deshalb richtig und zeigen nur den Namen des Verhaltens. Passt `statusId` nicht
+zu `status` oder fehlt der Eintrag in der Liste, gilt `status`. Fehlende vorhandene Status werden beim Lesen ergänzt.
+
+**Unterschriften.** Am Eintrag in `settings.boardMembers[]`, beide Felder nur mit hinterlegter Unterschrift:
+
+| Feld | Inhalt |
+| --- | --- |
+| `signature` | `{ "aspect": Breite/Höhe, "strokes": [[[x, y], …], …] }`, Punkte 0 bis 1, wie bisher `settings.signature`. |
+| `signatureFor` | Dokumente: `donation`, `protocol`, `invitation`, `invoice`. Außer `protocol` jedes bei höchstens einer Person. |
+
+`settings.signature` bleibt und enthält immer die Unterschrift für Zuwendungsbestätigungen: die der Person mit `donation`,
+sonst die frühere ohne Namen. Unbekannte Felder an einem Vorstandseintrag lassen beide Fassungen stehen.

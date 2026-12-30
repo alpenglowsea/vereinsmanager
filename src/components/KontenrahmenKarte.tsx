@@ -8,10 +8,10 @@ import { bestaetige } from '../utils/dialoge';
 import { CreateAccountModal } from './CreateAccountModal';
 
 /**
- * Einstellungen → Vereinsstammdaten → „Kontenrahmen (SKR 42)“: Nummernkreise und Konten ansehen, anlegen, umbenennen,
+ * Einstellungen → Finanzen → „Kontenrahmen (SKR 42)“: Nummernkreise und Konten ansehen, anlegen, umbenennen,
  * umnummerieren, Steuersatz-Vorgabe ändern, aus- und einblenden, selbst angelegte löschen. Auch die mitgelieferten Konten
  * lassen sich anpassen; „Zurücksetzen“ holt Nummer, Bezeichnung und Steuersatz des Originals. Gleicher Umfang am Handy
- * (Einstellungen → Verein → Kontenrahmen). Regeln: src/utils/kontenrahmen.ts.
+ * (Einstellungen → Finanzen → Kontenrahmen). Regeln: src/utils/kontenrahmen.ts.
  */
 
 type Art = 'konto' | 'nummernkreis';

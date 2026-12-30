@@ -7,7 +7,8 @@ import {
   ReceiptAttachment,
   ClubContact,
   Member,
-  ContactType
+  ContactType,
+  Skr42MainCategory
 } from '../types';
 import { CONTACT_TYPE_MAP } from '../data/contactConstants';
 import {
@@ -91,6 +92,18 @@ function zweiteTeilbuchung(sphere: TaxSphere): TransactionSplit {
     vatRate: sub?.vatRateDefault ?? 0
   };
 }
+
+/** Kontoangaben beim Wechsel auf einen Nummernkreis: sein erstes Konto. */
+const kontoVorgabe = (main: Skr42MainCategory) => {
+  const erstes = main.subCategories[0];
+  return {
+    mainCategory: `${main.code} - ${main.name}`,
+    subCategory: erstes?.label || '',
+    category: erstes?.label || '',
+    skrAccount: erstes?.code || '',
+    vatRate: erstes?.vatRateDefault ?? 0
+  };
+};
 
 export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   transaction,
@@ -377,6 +390,11 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
       if (!aktuell || aktuell.type !== type) {
         const erster = getAllSkr42MainCategories(type, skr42)[0];
         if (erster) handleMainCatChange(erster.id);
+        // Teil 1 wechselt mit, solange an den Teilen nichts geändert wurde (Entscheidung Johannes, 30.12.2026)
+        if (erster && isSplitBooking && !teileBearbeitet) {
+          const konto = kontoVorgabe(erster);
+          setSplitLines(([teil1, ...weitere]) => [{ ...teil1, ...konto }, ...weitere]);
+        }
       }
     }
   };
@@ -413,17 +431,12 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     setSelectedMainCatId(mainCatId);
     const main = SKR42_STRUCTURE.find(m => m.id === mainCatId || m.code === mainCatId);
     if (!main) return;
-    const firstSub = main.subCategories[0];
     setFormData(prev => ({
       ...prev,
       // Die Sphäre bleibt unverändert — Konto und Sphäre sind seit der
       // Entkopplung unabhängige Felder (siehe Hinweis bei Skr42MainCategory
       // in src/types.ts).
-      mainCategory: `${main.code} - ${main.name}`,
-      subCategory: firstSub?.label || '',
-      category: firstSub?.label || '',
-      skrAccount: firstSub?.code || '',
-      vatRate: firstSub?.vatRateDefault ?? 0
+      ...kontoVorgabe(main)
     }));
   };
 

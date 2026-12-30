@@ -3,7 +3,6 @@ package de.vereinsmanager.core.settings
 /** Ein Fehlerbericht, der per E-Mail verschickt (oder kopiert) wird. Es wird nichts automatisch übertragen. */
 object Fehlerbericht {
     const val EMPFAENGER = "vereinsmanager@ik.me"
-    const val SPENDEN_URL = "https://liberapay.com/alpenglowsea/"
 
     val BEREICHE = listOf(
         "Mitglieder", "Finanzen", "Rechnungen", "SEPA-Lastschrift", "Spenden", "Kontakte", "Kalender",

@@ -23,8 +23,11 @@ object Unterschriften {
 
     private fun rund(v: Double): JsonElement = JsonPrimitive(String.format(Locale.ROOT, "%.4f", v.coerceIn(0.0, 1.0)).toDouble())
 
-    fun lesen(store: DocumentStore): Unterschrift? {
-        val o = store.get(Vereinsdaten.BEREICH, Vereinsdaten.ID)?.get(SCHLUESSEL) as? JsonObject ?: return null
+    fun lesen(store: DocumentStore): Unterschrift? = aus(store.get(Vereinsdaten.BEREICH, Vereinsdaten.ID)?.get(SCHLUESSEL))
+
+    /** Liest `{ aspect, strokes }`; null, wenn nichts Brauchbares da ist. */
+    fun aus(e: JsonElement?): Unterschrift? {
+        val o = e as? JsonObject ?: return null
         val aspekt = (o["aspect"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 } ?: return null
         val striche = (o["strokes"] as? JsonArray)?.mapNotNull { st ->
             (st as? JsonArray)?.mapNotNull { p ->
@@ -37,6 +40,13 @@ object Unterschriften {
         return Unterschrift(aspekt, striche).takeIf { !it.leer }
     }
 
+    fun json(u: Unterschrift): JsonObject = JsonObject(
+        linkedMapOf(
+            "aspect" to JsonPrimitive(u.seitenverhaeltnis),
+            "strokes" to JsonArray(u.striche.filter { it.size >= 2 }.map { st -> JsonArray(st.map { (x, y) -> JsonArray(listOf(rund(x), rund(y))) }) }),
+        ),
+    )
+
     /** Speichert die Unterschrift; null (oder eine leere) löscht sie. Der übrige Inhalt der Vereinsdaten bleibt unverändert. */
     fun speichern(store: DocumentStore, u: Unterschrift?) {
         store.transaction {
@@ -44,14 +54,7 @@ object Unterschriften {
             val m = LinkedHashMap<String, JsonElement>(alt ?: JsonObject(emptyMap()))
             m["id"] = JsonPrimitive(Vereinsdaten.ID)
             if (u == null || u.leer) m.remove(SCHLUESSEL)
-            else m[SCHLUESSEL] = JsonObject(
-                linkedMapOf(
-                    "aspect" to JsonPrimitive(u.seitenverhaeltnis),
-                    "strokes" to JsonArray(
-                        u.striche.filter { it.size >= 2 }.map { st -> JsonArray(st.map { (x, y) -> JsonArray(listOf(rund(x), rund(y))) }) },
-                    ),
-                ),
-            )
+            else m[SCHLUESSEL] = json(u)
             store.put(Vereinsdaten.BEREICH, Vereinsdaten.ID, JsonObject(m))
         }
     }

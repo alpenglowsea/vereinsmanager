@@ -41,7 +41,7 @@ import de.vereinsmanager.core.skr42.Skr42Main
 import de.vereinsmanager.core.skr42.Skr42Sub
 
 /**
- * Kontenrahmen am Handy (Einstellungen → Verein → „Kontenrahmen“): Nummernkreise und Konten ansehen, anlegen,
+ * Kontenrahmen am Handy (Einstellungen → Finanzen → „Kontenrahmen“): Nummernkreise und Konten ansehen, anlegen,
  * umbenennen, umnummerieren, Steuersatz-Vorgabe ändern, aus- und einblenden, selbst angelegte löschen. Gleicher Umfang und gleiche
  * Texte wie am Desktop (KontenrahmenKarte.tsx); Regeln im Kern (Kontenrahmen.kt).
  */

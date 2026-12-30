@@ -1,5 +1,7 @@
 package de.vereinsmanager.core.settings
 
+import de.vereinsmanager.core.donation.Unterschrift
+import de.vereinsmanager.core.donation.Unterschriften
 import de.vereinsmanager.core.members.Zeit
 import de.vereinsmanager.core.store.DocumentStore
 import kotlinx.serialization.json.JsonArray
@@ -18,6 +20,9 @@ data class Vorstandsmitglied(
     val name: String,
     val email: String = "",
     val telefon: String = "",
+    /** Hinterlegte Unterschrift und die Dokumente, in die sie kommt; Regeln in [VorstandsUnterschriften]. */
+    val unterschrift: Unterschrift? = null,
+    val dokumente: List<String> = emptyList(),
 )
 
 /**
@@ -63,7 +68,8 @@ object Vorstand {
             val o = e as? JsonObject ?: return@mapNotNull null
             Vorstandsmitglied(
                 id = t(o, "id").ifEmpty { neueId() }, funktion = t(o, "role"), name = t(o, "name"),
-                email = t(o, "email"), telefon = t(o, "phone"),
+                email = t(o, "email"), telefon = t(o, "phone"), unterschrift = Unterschriften.aus(o["signature"]),
+                dokumente = (o["signatureFor"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
             )
         }.orEmpty()
         if (liste.isNotEmpty()) return liste
@@ -96,8 +102,13 @@ object Vorstand {
         if (kasse(liste) == null) add("Niemand hat die Funktion „Kassenwart / Schatzmeister“ – im Lastschriftprotokoll und auf der Spendenbescheinigung fehlt dann der Name.")
     }
 
-    /** Schreibt die Liste und leitet Vorsitz und Kassenwart daraus ab. Alles andere in den Einstellungen bleibt. */
-    fun speichern(store: DocumentStore, liste: List<Vorstandsmitglied>, now: ZonedDateTime = ZonedDateTime.now()): List<Vorstandsmitglied> {
+    /**
+     * Schreibt die Liste und leitet Vorsitz, Kassenwart und die Unterschrift für Spendenbescheinigungen daraus ab. Alles andere
+     * in den Einstellungen bleibt. [ohneNamenBehalten]: die frühere Unterschrift ohne Namen behalten, solange sie niemandem gehört.
+     */
+    fun speichern(
+        store: DocumentStore, liste: List<Vorstandsmitglied>, now: ZonedDateTime = ZonedDateTime.now(), ohneNamenBehalten: Boolean = true,
+    ): List<Vorstandsmitglied> {
         pruefen(liste).values.firstOrNull()?.let { throw IllegalArgumentException(it) }
         val sauber = liste.filter { it.funktion.isNotBlank() || it.name.isNotBlank() || it.email.isNotBlank() || it.telefon.isNotBlank() }
             .map { it.copy(funktion = it.funktion.trim(), name = it.name.trim(), email = it.email.trim(), telefon = it.telefon.trim()) }
@@ -105,13 +116,23 @@ object Vorstand {
             val alt = store.get(Vereinsdaten.BEREICH, Vereinsdaten.ID)
             val m = LinkedHashMap<String, JsonElement>(alt ?: JsonObject(emptyMap()))
             m["id"] = JsonPrimitive(Vereinsdaten.ID)
+            // Felder, die diese Fassung nicht kennt, bleiben am Eintrag stehen
+            val alte = (alt?.get("boardMembers") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associateBy { t(it, "id") }
             m["boardMembers"] = JsonArray(sauber.map { b ->
-                val o = LinkedHashMap<String, JsonElement>()
+                val o = LinkedHashMap<String, JsonElement>(alte[b.id].orEmpty())
+                listOf("email", "phone", "signature", "signatureFor").forEach(o::remove)
                 o["id"] = JsonPrimitive(b.id); o["role"] = JsonPrimitive(b.funktion); o["name"] = JsonPrimitive(b.name)
                 if (b.email.isNotEmpty()) o["email"] = JsonPrimitive(b.email)
                 if (b.telefon.isNotEmpty()) o["phone"] = JsonPrimitive(b.telefon)
+                b.unterschrift?.takeIf { !it.leer }?.let { u ->
+                    o["signature"] = Unterschriften.json(u)
+                    o["signatureFor"] = JsonArray(b.dokumente.map { JsonPrimitive(it) })
+                }
                 JsonObject(o)
             })
+            val spende = VorstandsUnterschriften.fuer(sauber, VorstandsUnterschriften.SPENDE)?.u?.let { Unterschriften.json(it) }
+                ?: alt?.get(Unterschriften.SCHLUESSEL)?.takeIf { ohneNamenBehalten && VorstandsUnterschriften.ohneNamen(alt) != null }
+            if (spende != null) m[Unterschriften.SCHLUESSEL] = spende else m.remove(Unterschriften.SCHLUESSEL)
             m["chairman"] = JsonPrimitive(vorsitz(sauber).orEmpty())
             m["treasurer"] = JsonPrimitive(kasse(sauber).orEmpty())
             m["updatedAt"] = JsonPrimitive(Zeit.stempel(now))

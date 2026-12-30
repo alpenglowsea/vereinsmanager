@@ -66,11 +66,6 @@ internal val TAB_NAMES = linkedMapOf(
 )
 internal val GENDERS = linkedMapOf("none" to "Keine Angabe", "m" to "Männlich", "w" to "Weiblich", "d" to "Divers")
 internal val RELATIONS = linkedMapOf("Mutter" to "Mutter", "Vater" to "Vater", "Gesetzlicher Vormund" to "Gesetzlicher Vormund")
-// „Ehrenmitglied“ ist seit 25.11.2026 kein Status mehr, sondern eine Mitgliedsart
-internal val STATUS_FORM = linkedMapOf(
-    "active" to "Aktiv", "passive" to "Passiv", "suspended" to "Ruhend",
-    "terminated" to "Gekündigt / Ausgetreten",
-)
 
 /**
  * Auswahl der Mitgliedsarten aus den Einstellungen: alle nicht gelöschten (beitragsfreie mit Hinweis), dazu die Art des
@@ -259,7 +254,8 @@ fun MemberFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier:
                         "Es ist noch keine Sparte angelegt. Legen Sie zuerst unter Einstellungen → Verein eine an; danach lässt sie sich hier wählen.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.padding(vertical = 6.dp),
                     ) else Auswahl("Sparte", departmentOptions, f.department) { f = f.copy(department = it) }
-                    Auswahl("Status", STATUS_FORM, f.status) { f = MemberRules.setStatus(f, it, today, model.arten) }
+                    val statusJetzt = de.vereinsmanager.core.members.Mitgliedsstatus.kennung(model.statusListe, f.status, f.statusId)
+                    Auswahl("Status", de.vereinsmanager.core.members.Mitgliedsstatus.auswahl(model.statusListe, statusJetzt), statusJetzt) { f = MemberRules.setStatus(f, it, today, model.arten, model.statusListe) }
                     Auswahl("Mitgliedschaftstyp", typAuswahl(model.arten, f.type), f.type) {
                         // Bei einem neuen Mitglied kommen Betrag und Zahlweise aus der Vorgabe der Art; bestehende behalten ihren Beitrag (D-94)
                         f = MemberRules.setType(f, it, today, model.arten).let { g -> if (existing == null) MemberRules.mitVorgabe(g, model.antragEinstellungen().beitraege) else g }

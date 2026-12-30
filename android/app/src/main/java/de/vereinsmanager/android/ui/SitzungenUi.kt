@@ -298,6 +298,12 @@ fun SitzungDetailScreen(model: AppModel, id: String, onEdit: () -> Unit, onDelet
                     }
                     if (sig == null) TextButton(onClick = { unterschreibt = rolle }, enabled = !model.busy && name.isNotBlank() && s.status != "cancelled") { Text("Unterschreiben") }
                 }
+                // Nur wenn die Person sie in den Einstellungen für Protokolle freigegeben hat; nie von selbst
+                val hinterlegt = if (sig == null && s.status != "cancelled") de.vereinsmanager.core.settings.VorstandsUnterschriften.fuerProtokoll(model.vorstand, name) else null
+                if (hinterlegt != null) KompaktKnopf(
+                    "Hinterlegte Unterschrift einsetzen",
+                    { model.sitzungUnterschreiben(s.id, rolle, hinterlegt) { f -> meldung = f ?: "Unterschrift gespeichert." } }, Modifier.fillMaxWidth(), enabled = !model.busy,
+                )
             }
             if (s.gesperrt) {
                 Text("Das Protokoll ist unterschrieben und gesperrt. Zum Ändern müssen die Unterschriften erst entfernt werden.", style = MaterialTheme.typography.bodySmall, color = sc.onSurfaceVariant)

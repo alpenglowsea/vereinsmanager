@@ -3,7 +3,6 @@ import {
   Member,
   PaymentMethod,
   FeePeriod,
-  MembershipStatus,
   MembershipType,
   MemberBulkUpdates
 } from '../types';
@@ -26,11 +25,16 @@ import {
 import VeraenderbaresFenster from './VeraenderbaresFenster';
 import { lokalesHeute } from '../utils/mitgliedRegeln';
 import { MitgliedsArt, STANDARD_ARTEN, aktiveArten, standardArt } from '../utils/mitgliedsarten';
+import { STANDARD_STATUS, aktiveStatus, statusFelder, type MitgliedsStatus } from '../utils/mitgliedsstatus';
+import { STATUS_PUNKT } from './StatusSchild';
+
 interface MemberBulkEditModalProps {
   selectedMembers: Member[];
   departments: string[];
   /** Mitgliedsarten aus den Einstellungen (seit 25.11.2026 bearbeitbar). */
   arten?: readonly MitgliedsArt[];
+  /** Mitgliedschaftsstatus aus den Einstellungen (seit 30.12.2026 bearbeitbar). */
+  statusListe?: readonly MitgliedsStatus[];
   onSave: (updates: MemberBulkUpdates) => Promise<void>;
   onClose: () => void;
 }
@@ -39,6 +43,7 @@ export const MemberBulkEditModal: React.FC<MemberBulkEditModalProps> = ({
   selectedMembers,
   departments,
   arten = STANDARD_ARTEN,
+  statusListe = STANDARD_STATUS,
   onSave,
   onClose
 }) => {
@@ -53,7 +58,7 @@ export const MemberBulkEditModal: React.FC<MemberBulkEditModalProps> = ({
   const [monthlyDueDay, setMonthlyDueDay] = useState<1 | 15>(1);
 
   const [applyStatus, setApplyStatus] = useState(false);
-  const [status, setStatus] = useState<MembershipStatus>('active');
+  const [status, setStatus] = useState('active');
 
   const [applyMembershipType, setApplyMembershipType] = useState(false);
   const [membershipType, setMembershipType] = useState<MembershipType>(() => standardArt(arten));
@@ -103,7 +108,7 @@ export const MemberBulkEditModal: React.FC<MemberBulkEditModalProps> = ({
     if (applyPaymentMethod) updates.paymentMethod = paymentMethod;
     if (applyFeePeriod) updates.feePeriod = feePeriod;
     if (applyMonthlyDueDay) updates.monthlyDueDay = monthlyDueDay;
-    if (applyStatus) updates.status = status;
+    if (applyStatus) Object.assign(updates, statusFelder(statusListe, status));
     if (applyMembershipType) updates.membershipType = membershipType;
     if (applyDepartment) updates.department = department;
     if (applyFeeAmount) updates.feeAmount = Number(feeAmount);
@@ -374,16 +379,11 @@ export const MemberBulkEditModal: React.FC<MemberBulkEditModalProps> = ({
 
               {applyStatus && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 animate-in fade-in duration-100">
-                  {[
-                    { val: 'active', label: '🟢 Aktiv' },
-                    { val: 'passive', label: '⚪ Passiv' },
-                    { val: 'suspended', label: '🟡 Ruhend' },
-                    { val: 'terminated', label: '🔴 Gekündigt' }
-                  ].map(opt => (
+                  {aktiveStatus(statusListe).map(x => ({ val: x.id, label: `${STATUS_PUNKT[x.basis]} ${x.name}` })).map(opt => (
                     <button
                       key={opt.val}
                       type="button"
-                      onClick={() => setStatus(opt.val as MembershipStatus)}
+                      onClick={() => setStatus(opt.val)}
                       className={`p-2 rounded-lg border text-center font-medium transition-all ${
                         status === opt.val
                           ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'

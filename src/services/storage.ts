@@ -58,6 +58,7 @@ import { planeBelegOrdner, planeUnterordner, belegArtVon, sollEinsortiertWerden,
 import { wendeSammelAn } from '../utils/buchungSammel';
 import { wendeSammelRegelnAn, lokalesHeute } from '../utils/mitgliedRegeln';
 import { leseArten, ohneEhrenStatus } from '../utils/mitgliedsarten';
+import { leseStatus, statusKennung } from '../utils/mitgliedsstatus';
 import { protokollWert } from '../utils/protokollWerte';
 import { beitragsBuchungen } from './beitragsBuchung';
 import { pruefeSammel, wendeSammelAn as wendeInventarSammelAn } from '../utils/inventarRegeln';
@@ -794,14 +795,19 @@ export const StorageService = {
       };
 
       // Werte auf Deutsch („Aktiv“ statt „active“, Datum TT.MM.JJJJ), wie am Handy (Wunsch Johannes, 7.12.2026)
-      const arten = leseArten((await this.getSettings()).membershipTypes);
+      const einstellungen = await this.getSettings();
+      const arten = leseArten(einstellungen.membershipTypes);
+      const statusListe = leseStatus(einstellungen.membershipStatuses);
+      const wert = (m: Member, key: keyof Member) => (key === 'status' ? statusKennung(statusListe, m) : m[key]);
       for (const key of keys) {
-        if ((existing[key] ?? '') !== (member[key] ?? '')) {
+        const alt = wert(existing, key);
+        const neu = wert(member, key);
+        if ((alt ?? '') !== (neu ?? '')) {
           changes.push({
             field: key,
             label: labels[key] || key,
-            oldValue: protokollWert(key, existing[key], arten),
-            newValue: protokollWert(key, member[key], arten)
+            oldValue: protokollWert(key, alt, arten, statusListe),
+            newValue: protokollWert(key, neu, arten, statusListe)
           });
         }
       }
@@ -912,7 +918,9 @@ export const StorageService = {
     author = BEARBEITER
   ): Promise<{ updatedCount: number; updatedMembers: Member[]; gesperrt: { name: string; felder: string[] }[] }> {
     const allMembers = await this.getMembers();
-    const arten = leseArten((await this.getSettings()).membershipTypes);
+    const einstellungen = await this.getSettings();
+    const arten = leseArten(einstellungen.membershipTypes);
+    const statusListe = leseStatus(einstellungen.membershipStatuses);
     const idSet = new Set(ids);
     const now = new Date().toISOString();
     const updatedMembersList: Member[] = [];
@@ -932,7 +940,7 @@ export const StorageService = {
       notes: 'Notizen'
     };
 
-    const formatVal = (field: string, val: unknown) => protokollWert(field, val, arten);
+    const formatVal = (field: string, val: unknown) => protokollWert(field, val, arten, statusListe);
 
     for (const mem of allMembers) {
       if (!idSet.has(mem.id)) continue;
@@ -950,8 +958,8 @@ export const StorageService = {
       }
       const regelFelder = ['membershipType', 'status', 'feePeriod', 'paymentMethod', 'feeAmount', 'exitDate'] as const;
       for (const feld of regelFelder) {
-        const vorher = memberCopy[feld];
-        const nachher = geregelt[feld];
+        const vorher = feld === 'status' ? statusKennung(statusListe, memberCopy) : memberCopy[feld];
+        const nachher = feld === 'status' ? statusKennung(statusListe, geregelt) : geregelt[feld];
         if ((vorher ?? '') === (nachher ?? '')) continue;
         changes.push({
           field: feld,
@@ -963,6 +971,7 @@ export const StorageService = {
       Object.assign(memberCopy, {
         membershipType: geregelt.membershipType,
         status: geregelt.status,
+        statusId: geregelt.statusId,
         feePeriod: geregelt.feePeriod,
         paymentMethod: geregelt.paymentMethod,
         feeAmount: geregelt.feeAmount,

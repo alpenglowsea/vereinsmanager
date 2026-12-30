@@ -36,6 +36,8 @@ import { MemberUnterlagen } from './MemberUnterlagen';
 import { unterlagenVon } from '../utils/unterlagen';
 import { lokalesHeute } from '../utils/mitgliedRegeln';
 import { leseArten, artName } from '../utils/mitgliedsarten';
+import { leseStatus } from '../utils/mitgliedsstatus';
+import { StatusSchild } from './StatusSchild';
 import { protokollAnzeige } from '../utils/protokollWerte';
 import { bestaetige } from '../utils/dialoge'; import { ausgebbar } from '../utils/inventarRegeln';
 
@@ -326,19 +328,6 @@ export const MemberDetailsDrawer: React.FC<MemberDetailsDrawerProps> = ({
   const age = calculateAge(member.birthDate);
   const duration = calculateDuration(member.entryDate);
 
-  const getStatusBadge = (status: Member['status']) => {
-    switch (status) {
-      case 'active':
-        return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">🟢 Aktiv</span>;
-      case 'passive':
-        return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-100">⚪ Passiv</span>;
-      case 'suspended':
-        return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200">🟡 Ruhend</span>;
-      case 'terminated':
-        return <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200">🔴 Gekündigt</span>;
-    }
-  };
-
   // Name der Mitgliedsart aus den Einstellungen (seit 25.11.2026 bearbeitbar)
   const getMembershipTypeLabel = (type: Member['membershipType']) => artName(leseArten(settings?.membershipTypes), type);
 
@@ -506,7 +495,7 @@ export const MemberDetailsDrawer: React.FC<MemberDetailsDrawerProps> = ({
                   <span className="font-mono text-xs font-bold px-2.5 py-0.5 bg-slate-200 text-slate-800 rounded-md dark:bg-slate-600 dark:text-slate-100">
                     {member.memberNumber}
                   </span>
-                  {getStatusBadge(member.status)}
+                  <StatusSchild mitglied={member} liste={leseStatus(settings?.membershipStatuses)} gross />
                   <span className="text-xs px-2.5 py-0.5 bg-blue-100 text-blue-800 font-semibold rounded-md flex items-center gap-1 dark:bg-blue-900/40 dark:text-blue-200">
                     <Building2 className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                     {member.department}

@@ -729,7 +729,7 @@ export const DonationFormModal: React.FC<DonationFormModalProps> = ({
                 Hinterlegte Unterschrift ins PDF setzen
                 {!hatUnterschrift && (
                   <span className="block text-2xs font-normal">
-                    Keine Unterschrift hinterlegt (Einstellungen → Vereinsdaten → Unterschrift).
+                    Keine Unterschrift hinterlegt (Einstellungen → Vereinsstammdaten → Unterschriften der Vorstandsmitglieder).
                   </span>
                 )}
               </label>
@@ -774,7 +774,7 @@ export const DonationFormModal: React.FC<DonationFormModalProps> = ({
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 In den Vereinsstammdaten fehlen Angaben für den Vordruck: <strong>{fehlendeAngaben.join(', ')}</strong>.
-                Bitte unter Einstellungen → Vereinsstammdaten → Steuerliche Angaben ergänzen, sonst bleiben die Felder auf der Bescheinigung leer.
+                Bitte unter Einstellungen → Finanzen → Steuerliche Angaben ergänzen, sonst bleiben die Felder auf der Bescheinigung leer.
               </span>
             </div>
           )}

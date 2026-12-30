@@ -8,6 +8,7 @@
  *  - `protokollAnzeige` beim Anzeigen: Ältere Einträge des Desktops stehen noch mit Kennungen in der Datenbank. Übersetzt
  *    wird nur, was genau eine bekannte Kennung des jeweiligen Feldes ist; schon Deutsches bleibt, wie es ist.
  */
+import { STANDARD_STATUS, statusNameVon, type MitgliedsStatus } from './mitgliedsstatus';
 import { artName, findeArt, type MitgliedsArt } from './mitgliedsarten';
 
 export const STATUS_TEXT: Record<string, string> = { active: 'Aktiv', passive: 'Passiv', suspended: 'Ruhend', terminated: 'Gekündigt' };
@@ -33,13 +34,19 @@ const DATUMSFELDER = new Set(['entryDate', 'exitDate', 'birthDate']);
 const euro = (n: number) => `${n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
 /** Wert für einen neuen Protokolleintrag. Leer wird „–“. */
-export function protokollWert(feld: string, wert: unknown, arten: readonly MitgliedsArt[]): string {
+export function protokollWert(
+  feld: string,
+  wert: unknown,
+  arten: readonly MitgliedsArt[],
+  statusListe: readonly MitgliedsStatus[] = STANDARD_STATUS
+): string {
   if (feld === 'dataPrivacyConsent') return wert ? 'Zugestimmt' : 'Nicht erteilt';
   if (wert === undefined || wert === null || wert === '') return '–';
   const roh = String(wert);
   switch (feld) {
     case 'status':
-      return STATUS_TEXT[roh] ?? roh;
+      // `wert` ist die Kennung des Status (`statusKennung`)
+      return statusNameVon(statusListe, roh);
     case 'paymentMethod':
       return ZAHLART_TEXT[roh] ?? roh;
     case 'feePeriod':

@@ -287,6 +287,16 @@ class SitzungenTest {
         assertTrue(einl.contains("Anna Alt"))
     }
 
+    @Test fun einladungMitHinterlegterUnterschrift() {
+        val a = speichere(InMemoryDocumentStore())
+        val h = de.vereinsmanager.core.settings.VorstandsUnterschriften.Hinterlegt("Zora Zeichner", "Vorsitz", de.vereinsmanager.core.donation.Unterschrift(3.0, listOf(listOf(0.0 to 0.0, 1.0 to 1.0))))
+        val s = SitzungsLayout.einladung(a.copy(einladungsDatum = "2026-10-01"), verein, mass, unterzeichner = h)
+        assertEquals(1, s.flatten().count { it is Zeichnung.Linienzug })
+        val t = texte(s)
+        assertTrue("Zora Zeichner" in t); assertFalse(t.any { it == a.leitung })
+        assertEquals(verein.name, t.last { it == verein.name })
+    }
+
     @Test fun demoSitzungenLassenSichLesenUndOhneVerlustSpeichern() {
         val text = javaClass.getResourceAsStream("/demo/demo_klartext.json")!!.readBytes().toString(Charsets.UTF_8)
         val s = InMemoryDocumentStore().also { BackupImporter.import(BackupFile.parse(text), it, ImportMode.REPLACE) }

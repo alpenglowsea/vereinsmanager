@@ -1,5 +1,7 @@
 package de.vereinsmanager.core.invoice
 
+import de.vereinsmanager.core.donation.UnterschriftBlock
+import de.vereinsmanager.core.settings.VorstandsUnterschriften
 import de.vereinsmanager.core.donation.Zeichnung
 import de.vereinsmanager.core.finance.Geld
 import de.vereinsmanager.core.members.Zeit
@@ -41,7 +43,9 @@ object RechnungsLayout {
     private const val R = 190.0
     private const val PT = 0.3528 // mm je Punkt
 
-    fun bauen(r: Rechnung, a: Absender, v: Vorlage, m: Mass): List<List<Zeichnung>> = Baum(r, a, v, m).fertig()
+    /** [unterzeichner]: hinterlegte Unterschrift, wenn eine für Rechnungen festgelegt ist (30.12.2026). */
+    fun bauen(r: Rechnung, a: Absender, v: Vorlage, m: Mass, unterzeichner: VorstandsUnterschriften.Hinterlegt? = null): List<List<Zeichnung>> =
+        Baum(r, a, v, m, unterzeichner).fertig()
 
     private fun datum(iso: String) = if (iso.isEmpty()) "-" else Zeit.deutsch(iso)
 
@@ -69,7 +73,7 @@ object RechnungsLayout {
         return ergebnis
     }
 
-    private class Baum(val r: Rechnung, val a: Absender, val v: Vorlage, val m: Mass) {
+    private class Baum(val r: Rechnung, val a: Absender, val v: Vorlage, val m: Mass, val unterzeichner: VorstandsUnterschriften.Hinterlegt?) {
         val akzent = v.akzentFarbe
         val seiten = ArrayList<MutableList<Zeichnung>>()
         var z: MutableList<Zeichnung> = ArrayList()
@@ -171,6 +175,11 @@ object RechnungsLayout {
             if (r.schluss.isNotBlank()) {
                 for (zeile in umbrechen(r.schluss, 170.0, 9.0, false, m)) { platz(4.2); text(zeile, L, y, 9.0, farbe = MITTEL); y += 4.2 }
                 y += 4.0
+            }
+            if (unterzeichner != null) {
+                platz(UnterschriftBlock.HOEHE)
+                z.addAll(UnterschriftBlock.bauen(unterzeichner, L, y))
+                y += UnterschriftBlock.HOEHE + 2.0
             }
             zahlungsbox()
         }

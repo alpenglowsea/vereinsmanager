@@ -3,6 +3,7 @@ import { ordneSpaltenZu, leseDatum, leseBetrag, SpaltenRegel } from '../utils/im
 import { naechsteNummerImSchema } from '../utils/nummern';
 import { leseVorgaben, vorgabeFuer } from '../utils/beitragsVorgaben';
 import { leseArten, artAusText } from '../utils/mitgliedsarten';
+import { leseStatus, statusAusText, statusFelder } from '../utils/mitgliedsstatus';
 
 import { lokalesHeute } from '../utils/mitgliedRegeln';
 export interface ColumnMapping {
@@ -324,6 +325,7 @@ export function convertRowsToMembers(
     });
   }
   const arten = leseArten(settings.membershipTypes);
+  const statusListe = leseStatus(settings.membershipStatuses);
   const vorgaben = leseVorgaben(settings.membershipFeeDefaults, arten);
 
   return rows.map((row, index) => {
@@ -392,7 +394,11 @@ export function convertRowsToMembers(
     if (department) vorhanden.add('department');
     else department = defaultDepartment || settings.departments[0] || 'Hauptverein';
 
-    const status = normalizeStatus(zelle('status') || undefined);
+    // Status: genauer Name aus den Einstellungen, sonst Stichwort
+    const eigenerStatus = statusAusText(statusListe, zelle('status'));
+    const { status, statusId } = eigenerStatus
+      ? statusFelder(statusListe, eigenerStatus)
+      : { status: normalizeStatus(zelle('status') || undefined), statusId: undefined };
     // Art: genauer Name aus den Einstellungen, sonst Stichwort, sonst Alter/Vorgabe.
     // Steht „Ehrenmitglied“ nur in der Status-Spalte, wird es zur Art.
     const typText = /ehren/i.test(zelle('status')) ? 'Ehrenmitglied' : zelle('membershipType');
@@ -480,6 +486,7 @@ export function convertRowsToMembers(
       entryDate,
       exitDate,
       status,
+      statusId,
       department,
       membershipType,
       feeAmount,
@@ -516,6 +523,7 @@ export function uebernehmeMitglied(alt: Member, neu: Member, vorhanden: Iterable
   const m: Member = { ...alt, address: { ...alt.address }, bankDetails: { ...alt.bankDetails } };
   const direkt: Array<keyof Member> = ['memberNumber', 'firstName', 'lastName', 'gender', 'birthDate', 'phone', 'email', 'department', 'status', 'membershipType', 'feeAmount', 'feePeriod', 'paymentMethod', 'entryDate', 'exitDate', 'notes'];
   for (const f of direkt) if (p.has(f)) (m as unknown as Record<string, unknown>)[f] = neu[f];
+  if (p.has('status')) m.statusId = neu.statusId;
   for (const f of ['street', 'houseNumber', 'zip', 'city', 'country'] as const) if (p.has(f)) m.address[f] = neu.address[f];
   for (const f of ['iban', 'bic', 'bankName', 'accountHolder', 'mandateDate', 'mandateReference'] as const) if (p.has(f)) m.bankDetails[f] = neu.bankDetails[f];
   return m;

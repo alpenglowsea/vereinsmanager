@@ -20,6 +20,8 @@ import { MeetingPdfService, Briefpapier } from '../services/meetingPdfService';
 import { savePdfAs } from '../utils/fileExportHelper';
 import { bestaetige } from '../utils/dialoge';
 import { unterschriftAusZeichnung } from '../utils/unterschrift';
+import { protokollUnterschrift } from '../utils/vorstandsUnterschriften';
+import { unterschriftAlsPng } from '../utils/unterschriftBild';
 import {
   ROLLE_LEITUNG,
   ROLLE_SCHRIFT,
@@ -235,6 +237,30 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
         geraet: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 'Touch-Eingabe (Finger / Stylus)' : 'Maus-Eingabe (Desktop)'
       });
       await onSaveMeeting(updatedMeeting);
+      setupCanvas();
+    } catch (err) {
+      setMeldung(err instanceof Error ? err.message : 'Die Unterschrift konnte nicht gespeichert werden.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Hinterlegte Unterschrift der unterzeichnenden Person, wenn sie „Sitzungsprotokoll“ erlaubt hat (Einstellungen → Vereinsstammdaten)
+  const hinterlegt = protokollUnterschrift(clubSettings?.boardMembers, currentSignatoryName);
+
+  const handleHinterlegteEinsetzen = async () => {
+    if (!hinterlegt) return;
+    setIsSaving(true);
+    setMeldung(null);
+    try {
+      await onSaveMeeting(
+        unterschreibe(meeting, activeRole === 'chairperson' ? ROLLE_LEITUNG : ROLLE_SCHRIFT, {
+          dataUrl: unterschriftAlsPng(hinterlegt),
+          aspect: hinterlegt.aspect,
+          strokes: hinterlegt.strokes,
+          geraet: 'Hinterlegte Unterschrift eingesetzt'
+        })
+      );
       setupCanvas();
     } catch (err) {
       setMeldung(err instanceof Error ? err.message : 'Die Unterschrift konnte nicht gespeichert werden.');
@@ -510,6 +536,19 @@ export const MeetingSignatureModal: React.FC<MeetingSignatureModalProps> = ({
                 </div>
               )}
             </div>
+
+            {hinterlegt && !currentSignature && (
+              <button
+                type="button"
+                onClick={handleHinterlegteEinsetzen}
+                disabled={isSaving}
+                title={`Setzt die in den Einstellungen hinterlegte Unterschrift von ${currentSignatoryName} ein`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg disabled:opacity-40 dark:text-blue-300 dark:bg-blue-950/40 dark:border-blue-800"
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span>Hinterlegte Unterschrift einsetzen</span>
+              </button>
+            )}
 
             {/* Signature Save Button */}
             <div className="flex items-center justify-between pt-1">

@@ -6,6 +6,7 @@
 import { naechsteJahresNummer, naechsteKontaktNummer, naechsteNummerImSchema } from './utils/nummern';
 import { useState, useEffect, useRef } from 'react';
 import { leseArten } from './utils/mitgliedsarten';
+import { leseStatus } from './utils/mitgliedsstatus';
 import {
   Member,
   Transaction,
@@ -28,7 +29,8 @@ import {
   InvoiceTemplateSettings,
   Meeting,
   MeetingTemplateSettings,
-  MemberInventoryAssignment
+  MemberInventoryAssignment,
+  Address
 } from './types';
 import { StorageService } from './services/storage';
 import { melde } from './utils/dialoge';
@@ -139,7 +141,7 @@ type ActiveTab =
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [settingsActiveTab, setSettingsActiveTab] = useState<'general' | 'club' | 'backup' | 'support' | 'bugreport'>('general');
+  const [settingsActiveTab, setSettingsActiveTab] = useState<'general' | 'club' | 'finance' | 'backup' | 'bugreport'>('general');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -240,6 +242,7 @@ export default function App() {
   const [detailsContact, setDetailsContact] = useState<ClubContact | null>(null);
   const [initialContactFormName, setInitialContactFormName] = useState<string>('');
   const [initialContactFormType, setInitialContactFormType] = useState<ContactType | undefined>(undefined);
+  const [initialContactFormAddress, setInitialContactFormAddress] = useState<Address | undefined>();
   const [initialBookingPartner, setInitialBookingPartner] = useState<string>('');
 
   const [receiptScannerOpen, setReceiptScannerOpen] = useState(false);
@@ -603,6 +606,7 @@ export default function App() {
     setEditingContact(null);
     setInitialContactFormName('');
     setInitialContactFormType(undefined);
+            setInitialContactFormAddress(undefined);
     if (detailsContact?.id === contactData.id) {
       setDetailsContact(contactData);
     }
@@ -636,8 +640,9 @@ export default function App() {
     setContacts(updated);
   };
 
-  const handleQuickCreateContact = (initialName: string, initialType?: ContactType) => {
+  const handleQuickCreateContact = (initialName: string, initialType?: ContactType, adresse?: Address) => {
     setEditingContact(null);
+    setInitialContactFormAddress(adresse);
     setInitialContactFormName(initialName);
     setInitialContactFormType(initialType);
     setContactFormOpen(true);
@@ -1693,6 +1698,7 @@ export default function App() {
                   setEditingContact(null);
                   setInitialContactFormName('');
                   setInitialContactFormType(undefined);
+            setInitialContactFormAddress(undefined);
                   setContactFormOpen(true);
                 }}
                 onOpenCreateMeeting={() => {
@@ -1762,6 +1768,7 @@ export default function App() {
                 accounts={accounts}
                 settings={settings}
                 contacts={contacts}
+                members={members}
                 onOpenCreateContactFromTx={(partnerName, isIncome) =>
                   handleQuickCreateContact(partnerName, isIncome ? 'sponsor' : 'supplier')
                 }
@@ -1821,7 +1828,8 @@ export default function App() {
                 onBulkDeleteInvoices={handleBulkDeleteInvoices}
                 onOpenTemplateConfig={() => setInvoiceTemplateModalOpen(true)}
                 contacts={contacts}
-                onCreateContact={name => handleQuickCreateContact(name, 'sponsor')}
+                members={members}
+                onCreateContact={(name, adresse) => handleQuickCreateContact(name, 'sponsor', adresse)}
                 />
             )}
 
@@ -1844,7 +1852,8 @@ export default function App() {
                 onEditReceipt={handleEditDonationReceipt}
                 onDeleteReceipt={handleDeleteDonationReceipt}
                 contacts={contacts}
-                onCreateContact={name => handleQuickCreateContact(name, 'donor')}
+                members={members}
+                onCreateContact={(name, adresse) => handleQuickCreateContact(name, 'donor', adresse)}
                 onViewDocument={(doc) => setDocViewerItem(doc)}
                 />
             )}
@@ -1858,6 +1867,7 @@ export default function App() {
                   setEditingContact(null);
                   setInitialContactFormName('');
                   setInitialContactFormType(undefined);
+            setInitialContactFormAddress(undefined);
                   setContactFormOpen(true);
                 }}
                 onOpenEdit={c => {
@@ -2062,6 +2072,7 @@ export default function App() {
           existingMembers={members}
           beitragsVorgaben={settings.membershipFeeDefaults}
           arten={leseArten(settings.membershipTypes)}
+          statusListe={leseStatus(settings.membershipStatuses)}
           onSave={handleSaveMember}
           onClose={() => {
             setMemberFormOpen(false);
@@ -2194,12 +2205,14 @@ export default function App() {
           existingContacts={contacts}
           initialName={initialContactFormName}
           initialType={initialContactFormType}
+          initialAddress={initialContactFormAddress}
           onSave={handleSaveContact}
           onClose={() => {
             setContactFormOpen(false);
             setEditingContact(null);
             setInitialContactFormName('');
             setInitialContactFormType(undefined);
+            setInitialContactFormAddress(undefined);
           }}
         />
       )}

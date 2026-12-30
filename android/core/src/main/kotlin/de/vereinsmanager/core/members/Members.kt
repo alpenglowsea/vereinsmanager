@@ -61,6 +61,8 @@ data class Member(
     val feePeriod: String,
     val paymentMethod: String,
     val raw: JsonObject,
+    /** Eigener Status aus den Einstellungen; leer bei den vier Standardstatus. Regeln in [Mitgliedsstatus]. */
+    val statusId: String = "",
 ) {
     /** "Nachname, Vorname" */
     val displayName get() = listOf(lastName, firstName).filter { it.isNotEmpty() }.joinToString(", ")
@@ -86,7 +88,7 @@ data class Member(
                 city = as_("city"), country = as_("country"),
                 phone = doc.s("phone"), email = doc.s("email"), notes = doc.s("notes"),
                 fee = doc.s("feeAmount").toBigDecimalOrNull() ?: BigDecimal.ZERO,
-                feePeriod = doc.s("feePeriod"), paymentMethod = doc.s("paymentMethod"), raw = doc,
+                feePeriod = doc.s("feePeriod"), paymentMethod = doc.s("paymentMethod"), raw = doc, statusId = doc.s("statusId"),
             )
         }
     }
@@ -131,8 +133,8 @@ object MemberList {
         return ra.size.compareTo(rb.size)
     }
 
-    fun matches(m: Member, f: MemberFilter): Boolean {
-        if (f.status != null && m.status != f.status) return false
+    fun matches(m: Member, f: MemberFilter, statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD): Boolean {
+        if (f.status != null && Mitgliedsstatus.kennung(statusListe, m) != f.status) return false
         if (f.department != null && m.department != f.department) return false
         if (f.type != null && m.type != f.type) return false
         if (f.payment != null && m.paymentMethod != f.payment) return false
@@ -142,9 +144,10 @@ object MemberList {
             .any { it.lowercase(Locale.GERMAN).contains(q) }
     }
 
-    fun filter(members: List<Member>, f: MemberFilter) = members.filter { matches(it, f) }
+    fun filter(members: List<Member>, f: MemberFilter, statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD) =
+        members.filter { matches(it, f, statusListe) }
 
-    fun sort(members: List<Member>, key: SortKey, ascending: Boolean = true): List<Member> {
+    fun sort(members: List<Member>, key: SortKey, ascending: Boolean = true, statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD): List<Member> {
         val nameCmp = Comparator<Member> { a, b ->
             val c = compareText(a.lastName, b.lastName)
             if (c != 0) c else compareText(a.firstName, b.firstName)
@@ -152,7 +155,7 @@ object MemberList {
         val cmp: Comparator<Member> = when (key) {
             SortKey.NUMBER -> Comparator { a, b -> naturalCompare(a.number, b.number) }
             SortKey.NAME -> nameCmp
-            SortKey.STATUS -> Comparator { a, b -> compareText(MemberLabels.STATUS[a.status] ?: a.status, MemberLabels.STATUS[b.status] ?: b.status) }
+            SortKey.STATUS -> Comparator { a, b -> compareText(Mitgliedsstatus.name(statusListe, a), Mitgliedsstatus.name(statusListe, b)) }
             SortKey.DEPARTMENT -> Comparator { a, b -> compareText(a.department, b.department) }
             SortKey.ENTRY -> Comparator { a, b -> a.entryDate.compareTo(b.entryDate) }
             SortKey.CITY -> Comparator { a, b -> compareText(a.city, b.city) }
@@ -169,11 +172,11 @@ object MemberList {
      * Kacheln oben in der Liste. Annahmen, die am Desktop-Code nicht eindeutig waren und noch geprüft werden:
      * Die Sparten-Kachel zählt nur aktuelle Mitglieder; Sparten, die nicht in den Einstellungen stehen, fehlen.
      */
-    fun stats(members: List<Member>, departmentsFromSettings: List<String>): MemberStats {
+    fun stats(members: List<Member>, departmentsFromSettings: List<String>, statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD): MemberStats {
         val current = members.filter { it.isCurrent }
         val total = current.size
-        val active = current.count { it.status == "active" }
-        val passive = current.count { it.status == "passive" }
+        val active = current.count { Mitgliedsstatus.kennung(statusListe, it) == "active" } // genau dieser Status; eigene zählen nicht mit (wie Desktop)
+        val passive = current.count { Mitgliedsstatus.kennung(statusListe, it) == "passive" }
         val rows = (departmentsFromSettings.map { d -> d to current.count { it.department == d } } +
             (NO_DEPARTMENT to current.count { it.department.isBlank() }))
             .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })

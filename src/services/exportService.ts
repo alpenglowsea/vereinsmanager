@@ -1,5 +1,6 @@
-import { statusText, typText, zahlweiseText, zahlartText, MANDATSFOLGE_TEXT, lokalesHeute } from '../utils/mitgliedRegeln';
+import { typText, zahlweiseText, zahlartText, MANDATSFOLGE_TEXT, lokalesHeute } from '../utils/mitgliedRegeln';
 import { MitgliedsArt, STANDARD_ARTEN, leseArten } from '../utils/mitgliedsarten';
+import { STANDARD_STATUS, istStandardStatus, leseStatus, statusName, statusNameVon, type MitgliedsStatus } from '../utils/mitgliedsstatus';
 import {
   berechneEuer,
   buchungsCsvZeilen,
@@ -28,9 +29,13 @@ import { CONTACT_TYPE_MAP } from '../data/contactConstants';
 import { FileSaveResult, saveBlobAs, saveBlobWithLocationPicker, savePdfAs } from '../utils/fileExportHelper';
 
 
+/** Name aus den Einstellungen; ein unbekannter gespeicherter Wert gilt im Export wie bisher als „Ruhend“. */
+const statusText = (liste: readonly MitgliedsStatus[], m: Member) =>
+  istStandardStatus(m.status) ? statusName(liste, m) : statusNameVon(liste, 'suspended');
+
 export const ExportService = {
   // 1. Export Members to CSV with location picker & fallback
-  async exportMembersCSV(members: Member[], filename = 'mitgliederliste.csv', arten: readonly MitgliedsArt[] = STANDARD_ARTEN): Promise<FileSaveResult> {
+  async exportMembersCSV(members: Member[], filename = 'mitgliederliste.csv', arten: readonly MitgliedsArt[] = STANDARD_ARTEN, statusListe: readonly MitgliedsStatus[] = STANDARD_STATUS): Promise<FileSaveResult> {
     const data = members.map(m => ({
       'Mitgliedsnummer': m.memberNumber,
       'Nachname': m.lastName,
@@ -46,7 +51,7 @@ export const ExportService = {
       'E-Mail': m.email,
       'Eintrittsdatum': m.entryDate,
       'Austrittsdatum': m.exitDate || '',
-      'Status': m.status === 'active' ? 'Aktiv' : m.status === 'passive' ? 'Passiv' : m.status === 'terminated' ? 'Gekündigt' : 'Ruhend',
+      'Status': statusText(statusListe, m),
       'Abteilung': m.department,
       'Mitgliedschaftstyp': typText(m.membershipType, arten),
       'Beitrag (EUR)': m.feeAmount.toFixed(2),
@@ -97,7 +102,7 @@ export const ExportService = {
       m.memberNumber,
       `${m.lastName}, ${m.firstName}`,
       m.department,
-      m.status === 'active' ? 'Aktiv' : m.status === 'passive' ? 'Passiv' : m.status === 'terminated' ? 'Gekündigt' : 'Ruhend',
+      statusText(leseStatus(settings.membershipStatuses), m),
       m.phone || '–',
       m.email || '–',
       `${m.address.zip} ${m.address.city}`,
@@ -195,7 +200,7 @@ export const ExportService = {
 
     const baseData = [
       // Deutsche Begriffe statt der internen Kennungen (D-29; vorher z. B. „ACTIVE“)
-      ['Mitgliedsnummer:', member.memberNumber, 'Status:', statusText(member.status)],
+      ['Mitgliedsnummer:', member.memberNumber, 'Status:', statusName(leseStatus(settings.membershipStatuses), member)],
       ['Vollständiger Name:', `${member.firstName} ${member.lastName}`, 'Geschlecht:', member.gender === 'm' ? 'Männlich' : member.gender === 'w' ? 'Weiblich' : member.gender === 'd' ? 'Divers' : '–'],
       ['Geburtsdatum:', member.birthDate ? new Date(member.birthDate).toLocaleDateString('de-DE') : '–', 'Abteilung:', member.department],
       ['Straße / Hausnr.:', `${member.address.street} ${member.address.houseNumber}`, 'Eintrittsdatum:', member.entryDate ? new Date(member.entryDate).toLocaleDateString('de-DE') : '–'],

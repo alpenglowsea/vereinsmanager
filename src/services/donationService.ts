@@ -1,7 +1,8 @@
+import { zeichneUnterschriftLinien } from './unterschriftPdf';
 import jsPDF from 'jspdf';
 import { DonationReceipt, ClubSettings } from '../types';
 import { savePdfAs } from '../utils/fileExportHelper';
-import { leseUnterschrift, unterschriftImPdf } from '../utils/unterschrift';
+import { leseUnterschrift } from '../utils/unterschrift';
 
 const EINER = ['', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
 const ZEHNER_BIS_19 = ['zehn', 'elf', 'zwölf', 'dreizehn', 'vierzehn', 'fünfzehn', 'sechzehn', 'siebzehn', 'achtzehn', 'neunzehn'];
@@ -359,15 +360,7 @@ export function generateBmfDonationReceiptPdf(receipt: DonationReceipt, settings
   // Hinterlegte Unterschrift, wenn sie für diese Bestätigung gewählt ist (D-41, wie Android)
   const unterschrift = leseUnterschrift(settings.signature);
   if (receipt.signed && unterschrift) {
-    doc.setLineWidth(0.5);
-    doc.setLineCap('round');
-    doc.setLineJoin('round');
-    for (const zug of unterschriftImPdf(unterschrift, L + 100, sigY + 1.2)) {
-      for (let i = 1; i < zug.length; i++) doc.line(zug[i - 1][0], zug[i - 1][1], zug[i][0], zug[i][1]);
-    }
-    doc.setLineWidth(0.25);
-    doc.setLineCap('butt');
-    doc.setLineJoin('miter');
+    zeichneUnterschriftLinien(doc, unterschrift, L + 100, sigY + 1.2);
   }
 
   // 10. Hinweis

@@ -1,3 +1,5 @@
+import { unterschriftFuer } from '../utils/vorstandsUnterschriften';
+import { UNTERSCHRIFT_BLOCK, unterschriftBlock } from './unterschriftPdf';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Meeting, ClubSettings, MeetingTemplateSettings, MeetingType, MeetingDigitalSignature, InvoiceTemplateSettings } from '../types';
@@ -1255,13 +1257,19 @@ export const MeetingPdfService = {
     // 8. Grußformel wie Android: Leitung und Verein nur, wenn eingetragen.
     // Vorher zwei Unterschriftslinien mit „1. Vorsitzender“ bzw.
     // „Vertretungsberechtigter Vorstand gem. § 26 BGB“ unter der Protokollführung.
-    checkPageBreak(25);
+    // Ist eine Unterschrift für Einladungen hinterlegt (30.12.2026), steht sie mit ihrem Namen anstelle der Leitung.
+    const einladender = unterschriftFuer(settings.boardMembers, 'invitation');
+    checkPageBreak(einladender ? 25 + UNTERSCHRIFT_BLOCK : 25);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(51, 65, 85);
     doc.text('Mit freundlichen Grüßen', marginLeft, currentY);
-    currentY += 9;
-    if (meeting.chairperson) {
+    if (einladender) {
+      currentY = unterschriftBlock(doc, einladender, marginLeft, currentY + 1) + 1;
+    } else {
+      currentY += 9;
+    }
+    if (meeting.chairperson && !einladender) {
       doc.text(meeting.chairperson, marginLeft, currentY);
       currentY += 4.5;
     }

@@ -50,6 +50,8 @@ data class BuchungForm(
     val notiz: String = "",
     val aufgeteilt: Boolean = false,
     val teile: List<TeilForm> = emptyList(),
+    /** Teile, wie [BuchungRegeln.aufteilen] sie vorgegeben hat. Solange [teile] gleich ist, hat niemand daran gearbeitet. */
+    val teileVorgabe: List<TeilForm>? = null,
 )
 
 object BuchungRegeln {
@@ -184,7 +186,12 @@ object BuchungRegeln {
         val aktuell = hauptkonto(f.nummernkreis, f.konto, skr)
         if (aktuell != null && aktuell.type == art) return neu
         val main = Skr42.mains(art, skr).firstOrNull() ?: return neu
-        return mitNummernkreis(neu, main)
+        val f2 = mitNummernkreis(neu, main)
+        // Teil 1 wechselt mit, solange an den Teilen nichts geändert wurde (Entscheidung Johannes, 30.12.2026), wie am Desktop
+        if (!f.aufgeteilt || f.teile.isEmpty() || f.teile != f.teileVorgabe) return f2
+        val teil1 = f.teile[0].copy(nummernkreis = f2.nummernkreis, konto = f2.konto, skrKonto = f2.skrKonto, ust = f2.ust)
+        val teile = listOf(teil1) + f.teile.drop(1)
+        return f2.copy(teile = teile, teileVorgabe = teile)
     }
 
     /** Schaltet auf Splittbuchung: zwei Zeilen, die erste trägt den bisherigen Betrag und die Kontoangaben. */
@@ -194,7 +201,8 @@ object BuchungRegeln {
             id = "split-$nummer-1", betrag = f.betrag, text = f.text, sphaere = f.sphaere, sparte = f.sparte,
             nummernkreis = f.nummernkreis, konto = f.konto, skrKonto = f.skrKonto, ust = f.ust,
         )
-        return f.copy(aufgeteilt = true, teile = listOf(erste, neuerTeil("split-$nummer-2", f.sphaere, skr)))
+        val teile = listOf(erste, neuerTeil("split-$nummer-2", f.sphaere, skr))
+        return f.copy(aufgeteilt = true, teile = teile, teileVorgabe = teile)
     }
 
     /**

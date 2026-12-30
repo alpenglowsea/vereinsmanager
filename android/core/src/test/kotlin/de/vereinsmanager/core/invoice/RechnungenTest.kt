@@ -367,6 +367,17 @@ class RechnungenTest {
 
     private fun texte(s: List<Zeichnung>) = s.filterIsInstance<Zeichnung.Text>().map { it.text }
 
+    @Test fun unterschriftNurWennFestgelegt() {
+        val u = umgebung()
+        val r = Rechnungen.speichern(u.store, u.files, form(u, "100" to 19), RechnungOptionen(pdfAblegen = false), null, jetzt).rechnung
+        val a = Absender.lesen(u.store.get("settings", "main"))
+        val h = de.vereinsmanager.core.settings.VorstandsUnterschriften.Hinterlegt("Zora Zeichner", "Vorsitz", de.vereinsmanager.core.donation.Unterschrift(3.0, listOf(listOf(0.0 to 0.0, 1.0 to 1.0))))
+        fun striche(s: List<List<Zeichnung>>) = s.flatten().count { it is Zeichnung.Linienzug }
+        val ohne = RechnungsLayout.bauen(r, a, Vorlage(), mass)
+        val mit = RechnungsLayout.bauen(r, a, Vorlage(), mass, h)
+        assertEquals(striche(ohne) + 1, striche(mit)); assertTrue(texte(mit.flatten()).containsAll(listOf("Zora Zeichner", "Vorsitz"))); assertFalse("Zora Zeichner" in texte(ohne.flatten()))
+    }
+
     @Test fun einfacheRechnungHatEineSeiteMitAllenAngaben() {
         val u = umgebung()
         val seiten = layout(form(u, "100" to 19), u)

@@ -12,7 +12,9 @@ import {
   InvoiceStatus,
   TaxSphere,
   ClubSettings,
-  InvoiceTemplateSettings
+  InvoiceTemplateSettings,
+  Address,
+  Member
 } from '../types';
 import { formatCurrency, generateInvoicePdf } from '../services/invoicePdfService';
 import { TAX_SPHERES } from '../data/taxSpheres';
@@ -45,6 +47,9 @@ import { saveBlobAs, savePdfAs } from '../utils/fileExportHelper';
 import { bestaetige } from '../utils/dialoge';
 
 import { lokalesHeute } from '../utils/mitgliedRegeln';
+
+// Feste leere Liste, damit sich die Vorgabe nicht bei jedem Zeichnen ändert
+const KEINE_MITGLIEDER: Member[] = [];
 type InvoiceSortField =
   | 'status'
   | 'invoiceNumber'
@@ -158,7 +163,8 @@ interface InvoicesViewProps {
   onOpenTemplateConfig: () => void;
   contacts?: ClubContact[];
   /** „+ Kontakt“ neben dem Empfänger, wie in der Buchungstabelle. */
-  onCreateContact?: (name: string) => void;
+  members?: Member[];
+  onCreateContact?: (name: string, adresse?: Address) => void;
 }
 
 export const InvoicesView: React.FC<InvoicesViewProps> = ({
@@ -172,6 +178,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onBulkDeleteInvoices,
   onOpenTemplateConfig,
   contacts = [],
+  members = KEINE_MITGLIEDER,
   onCreateContact,
 }) => {
   /**
@@ -1236,7 +1243,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                                       name={inv.recipientName}
                                       firma={inv.recipientCompany}
                                       contacts={contacts}
-                                      onAnlegen={onCreateContact}
+                                      members={members}
+                                      onAnlegen={onCreateContact && (name => onCreateContact(name, inv.recipientAddress))}
                                     />
                                   </div>
                                   <div className="text-[11px] text-slate-500 truncate dark:text-slate-400">

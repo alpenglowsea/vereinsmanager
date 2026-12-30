@@ -1,13 +1,15 @@
 import React from 'react';
 import { Building2, UserPlus } from 'lucide-react';
-import type { ClubContact } from '../types';
-import { findeKontakt } from '../utils/kontaktRegeln';
+import type { ClubContact, Member } from '../types';
+import { findeKontakt, istMitglied } from '../utils/kontaktRegeln';
 
 interface KontaktSchildProps {
   name: string | undefined;
   /** Weiterer Name, unter dem der Kontakt bekannt sein kann (Firma des Rechnungsempfängers). */
   firma?: string;
   contacts: ClubContact[];
+  /** Mitglieder brauchen keinen Kontakt; bei ihnen erscheint kein Knopf (Entscheidung Johannes, 30.12.2026). */
+  members: Member[];
   onAnlegen?: (name: string) => void;
 }
 
@@ -16,7 +18,7 @@ interface KontaktSchildProps {
  * „Kontakt“, wenn er in der Kontaktkartei steht, sonst der Knopf „+ Kontakt“,
  * der das Kontaktfenster mit diesem Namen öffnet.
  */
-export const KontaktSchild: React.FC<KontaktSchildProps> = ({ name, firma, contacts, onAnlegen }) => {
+export const KontaktSchild: React.FC<KontaktSchildProps> = ({ name, firma, contacts, members, onAnlegen }) => {
   if (!name?.trim()) return null;
   const vorhanden = findeKontakt(contacts, name) ?? findeKontakt(contacts, firma);
 
@@ -31,7 +33,7 @@ export const KontaktSchild: React.FC<KontaktSchildProps> = ({ name, firma, conta
       </span>
     );
   }
-  if (!onAnlegen) return null;
+  if (!onAnlegen || istMitglied(members, name)) return null;
   return (
     <button
       type="button"

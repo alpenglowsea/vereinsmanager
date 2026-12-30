@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
-import { STATUS_TEXT } from '../utils/protokollWerte';
+import { leseStatus, statusName } from '../utils/mitgliedsstatus';
+import { StatusSchild } from './StatusSchild';
 import { useSpaltenfilter, SpaltenfilterHinweis } from './SpaltenFilter';
 import { textFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
 import { prozente } from '../utils/mitgliedRegeln';
@@ -71,6 +72,7 @@ const extractMonth = (dateStr?: string): number | null => {
 };
 
 export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ members, settings }) => {
+  const statusListe = useMemo(() => leseStatus(settings?.membershipStatuses), [settings?.membershipStatuses]);
   const currentYear = new Date().getFullYear();
 
   // Filter States for Fluctuation Card
@@ -299,9 +301,9 @@ export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ member
       textFeld<(typeof allTimelineEvents)[number]>('mitglied', 'Mitglied', e => `${e.member.firstName} ${e.member.lastName}`),
       textFeld<(typeof allTimelineEvents)[number]>('nummer', 'Mitglieds-Nr.', e => e.member.memberNumber),
       textFeld<(typeof allTimelineEvents)[number]>('sparte', 'Sparte', e => e.member.department || 'Ohne Sparte'),
-      textFeld<(typeof allTimelineEvents)[number]>('status', 'Status', e => STATUS_TEXT[e.member.status] ?? e.member.status)
+      textFeld<(typeof allTimelineEvents)[number]>('status', 'Status', e => statusName(statusListe, e.member))
     ],
-    []
+    [statusListe]
   );
   const spaltenfilter = useSpaltenfilter('mitgliederstatistik', vorgefilterteEreignisse, spaltenFelder);
   const displayedEvents = spaltenfilter.zeilen;
@@ -983,25 +985,7 @@ export const MemberAnalyticsView: React.FC<MemberAnalyticsViewProps> = ({ member
                             </span>
                           </td>
                           <td className="p-2.5">
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                ev.member.status === 'active'
-                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                  : ev.member.status === 'passive'
-                                  ? 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
-                                  : ev.member.status === 'terminated'
-                                  ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-                                  : 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                              }`}
-                            >
-                              {ev.member.status === 'active'
-                                ? 'Aktiv'
-                                : ev.member.status === 'passive'
-                                ? 'Passiv'
-                                : ev.member.status === 'terminated'
-                                ? 'Ausgetreten'
-                                : ev.member.status}
-                            </span>
+                            <StatusSchild mitglied={ev.member} liste={statusListe} />
                           </td>
                         </tr>
                       );

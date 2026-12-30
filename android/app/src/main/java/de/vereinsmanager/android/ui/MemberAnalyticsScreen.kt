@@ -111,7 +111,7 @@ fun MemberAnalyticsScreen(model: AppModel, modifier: Modifier = Modifier) {
             de.vereinsmanager.core.filter.Feld.text("mitglied", "Mitglied") { "${it.member.firstName} ${it.member.lastName}" },
             de.vereinsmanager.core.filter.Feld.text("nummer", "Mitglieds-Nr.") { it.member.number },
             de.vereinsmanager.core.filter.Feld.text("sparte", "Sparte") { it.member.department.ifEmpty { "Ohne Sparte" } },
-            de.vereinsmanager.core.filter.Feld.text("status", "Status") { de.vereinsmanager.core.members.MemberLabels.STATUS[it.member.status] ?: it.member.status },
+            de.vereinsmanager.core.filter.Feld.text("status", "Status") { de.vereinsmanager.core.members.Mitgliedsstatus.name(model.statusListe, it.member) },
         )
     }
     val spaltenfilter = rememberSpaltenfilter(model, "mitgliederstatistik", vorgefiltert, spaltenFelder)
@@ -221,7 +221,7 @@ fun MemberAnalyticsScreen(model: AppModel, modifier: Modifier = Modifier) {
                         Text(datumKurz(e.datum, zone), style = MaterialTheme.typography.bodySmall)
                     }
                     Text("${e.member.displayName} (${e.member.number})", style = MaterialTheme.typography.bodyMedium)
-                    Text(listOf(e.member.department, de.vereinsmanager.core.members.MemberLabels.STATUS[e.member.status] ?: e.member.status).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    Text(listOf(e.member.department, de.vereinsmanager.core.members.Mitgliedsstatus.name(model.statusListe, e.member)).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
                 HorizontalDivider()
             }

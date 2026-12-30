@@ -46,7 +46,10 @@ export interface Member {
   email: string;
   entryDate: string;
   exitDate?: string;
+  /** Verhalten: aktiv, passiv, ruhend, gekündigt. Danach rechnet die App. */
   status: MembershipStatus;
+  /** Eigener Status aus den Einstellungen (`membershipStatuses`), Regeln in utils/mitgliedsstatus. */
+  statusId?: string;
   department: string;
   membershipType: MembershipType;
   feeAmount: number;
@@ -94,7 +97,9 @@ export interface MemberAuditChange {
 export interface MemberBulkUpdates {
   paymentMethod?: PaymentMethod;
   feePeriod?: FeePeriod;
+  /** Verhalten; `statusId` gehört dazu (fehlt sie, gilt der Standardstatus). */
   status?: MembershipStatus;
+  statusId?: string;
   membershipType?: MembershipType;
   department?: string;
   feeAmount?: number;
@@ -295,6 +300,9 @@ export interface BoardMember {
   name: string; // Name des Vorstandsmitglieds
   email?: string;
   phone?: string;
+  /** Hinterlegte Unterschrift und die Dokumente, in die sie kommt (30.12.2026), Regeln in utils/vorstandsUnterschriften. */
+  signature?: { aspect: number; strokes: number[][][] };
+  signatureFor?: string[];
 }
 
 /** Farbschema der Oberfläche (siehe utils/appearance.ts und index.css). */
@@ -333,6 +341,8 @@ export interface ClubSettings {
   // Mitgliedsarten (25.11.2026), gelesen über utils/mitgliedsarten (`leseArten`);
   // fehlt das Feld, gelten die sechs bisherigen Arten. Gleiches Feld wie Android.
   membershipTypes?: { id: string; name: string; beitragsfrei?: boolean; unter18?: boolean; imAntrag?: boolean; geloescht?: boolean }[];
+  // Mitgliedschaftsstatus (30.12.2026), gelesen über utils/mitgliedsstatus (`leseStatus`). Gleiches Feld wie Android.
+  membershipStatuses?: { id: string; name: string; basis: MembershipStatus; geloescht?: boolean }[];
   // Aufnahmeantrag am Gerät (P29), gleiche Felder wie Android (AntragEinstellungenStore):
   // eigene Texte (fehlen sie, gilt der Standardtext) und die Dokumente mit Satzung
   // und Datenschutz-Vordruck, die das neue Mitglied im Antrag öffnen kann.

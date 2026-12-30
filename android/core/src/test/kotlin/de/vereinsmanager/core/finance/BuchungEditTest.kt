@@ -147,6 +147,21 @@ class BuchungEditTest {
         assertEquals("", BuchungRegeln.teilBetragSetzen(drei, 0, "60").teile[1].betrag)
     }
 
+    /** Entscheidung Johannes, 30.12.2026: Teil 1 nimmt das Konto mit, solange an den Teilen nichts geändert ist (wie Desktop). */
+    @Test
+    fun artwechselNachDemAufteilenNimmtTeil1Mit() {
+        val f = BuchungRegeln.aufteilen(gut().copy(betrag = "100"), nummer = "t")
+        val andere = if (f.art == "expense") "income" else "expense"
+        val g = BuchungRegeln.mitArt(f, andere)
+        assertTrue(g.skrKonto != f.skrKonto)
+        assertEquals(listOf(g.nummernkreis, g.konto, g.skrKonto, g.ust), g.teile[0].let { listOf(it.nummernkreis, it.konto, it.skrKonto, it.ust) })
+        assertEquals(f.teile[1], g.teile[1]); assertEquals("100", g.teile[0].betrag)
+        // auch beim Zurückwechseln
+        assertEquals(BuchungRegeln.mitArt(g, f.art).skrKonto, BuchungRegeln.mitArt(g, f.art).teile[0].skrKonto)
+        val bearbeitet = BuchungRegeln.teilBetragSetzen(f, 0, "60")
+        assertEquals(bearbeitet.teile, BuchungRegeln.mitArt(bearbeitet, andere).teile)
+    }
+
     @Test
     fun aufteilenUebernimmtBetragUndKonto() {
         val f = BuchungRegeln.aufteilen(gut().copy(betrag = "100"), nummer = "t")

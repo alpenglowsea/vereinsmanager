@@ -303,6 +303,7 @@ object MemberCsv {
         departments: List<String>, defaultDepartment: String?, today: LocalDate,
         arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD,
         vorgaben: Map<String, de.vereinsmanager.core.antrag.BeitragsVorgabe> = de.vereinsmanager.core.antrag.AntragEinstellungen.STANDARD_BEITRAEGE,
+        statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD,
     ): List<ImportRow> {
         val byNumber = HashMap<String, Member>()
         val byName = HashMap<String, Member>()
@@ -363,7 +364,9 @@ object MemberCsv {
             if (dept.isNotEmpty()) present.add("department")
             else dept = defaultDepartment?.takeIf { it.isNotEmpty() } ?: departments.firstOrNull() ?: "Hauptverein"
 
-            val statusV = status(cell(ImportField.STATUS))
+            // Status: genauer Name aus den Einstellungen, sonst Stichwort (wie Desktop)
+            val (statusV, statusIdV) = Mitgliedsstatus.ausText(statusListe, cell(ImportField.STATUS))?.let { Mitgliedsstatus.felder(statusListe, it) }
+                ?: (status(cell(ImportField.STATUS)) to "")
             // Art: genauer Name aus den Einstellungen, sonst Stichwort, sonst Alter/Vorgabe (wie Desktop).
             // Steht „Ehrenmitglied“ in der Status-Spalte, wird es zur Art.
             val typText = if ("ehren" in cell(ImportField.STATUS).lowercase(Locale.ROOT)) "Ehrenmitglied" else cell(ImportField.TYP)
@@ -437,7 +440,7 @@ object MemberCsv {
                 firstName = first, lastName = last, gender = gender, birthDate = birth ?: "",
                 street = street, houseNumber = house, zip = zip, city = city, country = country,
                 phone = phone, email = email, entryDate = entry, exitDate = exit ?: "",
-                status = statusV, department = dept, type = typeV, fee = MemberRules.formatFee(fee),
+                status = statusV, statusId = statusIdV, department = dept, type = typeV, fee = MemberRules.formatFee(fee),
                 feePeriod = period, paymentMethod = pay, iban = iban, bic = bic, bankName = bank,
                 accountHolder = holder, mandateDate = mandateDate, mandateReference = mandateRef, notes = notes,
             )
@@ -462,7 +465,7 @@ object MemberCsv {
         if ("phone" in p) f = f.copy(phone = neu.phone)
         if ("email" in p) f = f.copy(email = neu.email)
         if ("department" in p) f = f.copy(department = neu.department)
-        if ("status" in p) f = f.copy(status = neu.status)
+        if ("status" in p) f = f.copy(status = neu.status, statusId = neu.statusId)
         if ("type" in p) f = f.copy(type = neu.type)
         if ("fee" in p) f = f.copy(fee = neu.fee)
         if ("feePeriod" in p) f = f.copy(feePeriod = neu.feePeriod)

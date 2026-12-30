@@ -35,7 +35,7 @@ internal fun berichtText(r: SammelBericht): String = buildString {
 @Composable
 fun BuchungSammelDialog(model: AppModel, anzahl: Int, ids: List<String>, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val konten = remember(model.konten) { model.konten.associate { it.id to it.name } }
-    // Kontenrahmen des Vereins ohne Ausgeblendetes (Einstellungen → Verein → Kontenrahmen)
+    // Kontenrahmen des Vereins ohne Ausgeblendetes (Einstellungen → Finanzen → Kontenrahmen)
     val skr = remember(model.kontenrahmen) { model.kontenAuswahl() }
     val hauptAuswahl = remember(skr) { skr.associate { it.code to BuchungRegeln.nummernkreisText(it) } }
     val sparten = remember(model.departments) { linkedMapOf("" to "Keine Sparte").also { m -> model.departments.forEach { m[it] = it } } }

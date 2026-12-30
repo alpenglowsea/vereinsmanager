@@ -54,7 +54,7 @@ object Stammblatt {
         val consent = (m.raw["dataPrivacyConsent"] as? JsonPrimitive)?.content == "true"
         val gender = when (m.gender) { "m" -> "Männlich"; "w" -> "Weiblich"; "d" -> "Divers"; else -> "–" }
         val basis = listOf(
-            listOf("Mitgliedsnummer:", m.number, "Status:", MemberLabels.STATUS[m.status] ?: m.status),
+            listOf("Mitgliedsnummer:", m.number, "Status:", de.vereinsmanager.core.members.Mitgliedsstatus.name(de.vereinsmanager.core.members.Mitgliedsstatus.lesen(settings), m)),
             listOf("Vollständiger Name:", "${m.firstName} ${m.lastName}".trim(), "Geschlecht:", gender),
             listOf("Geburtsdatum:", d(m.birthDate), "Abteilung:", m.department),
             listOf("Straße / Hausnr.:", "${m.street} ${m.houseNumber}".trim(), "Eintrittsdatum:", d(m.entryDate)),

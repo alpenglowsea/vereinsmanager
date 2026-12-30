@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.vereinsmanager.android.AppModel
 import de.vereinsmanager.core.contacts.Kontakt
+import de.vereinsmanager.core.contacts.KontaktForm
 import de.vereinsmanager.core.contacts.Kontakte
 import de.vereinsmanager.core.finance.Buchung
 import de.vereinsmanager.core.finance.BuchungForm
@@ -207,9 +208,12 @@ fun BuchungFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier
 /**
  * Hinweis unter einem Namensfeld (Zahlungspartner, Rechnungsempfänger, Spender), wenn der Name weder Kontakt noch
  * Mitglied ist, mit Knopf zum Anlegen. [firma]: weiterer Name, unter dem der Kontakt bekannt sein kann (Rechnung).
+ * [anschrift]: trägt die Anschrift aus Rechnung oder Spende in den neuen Kontakt ein (30.12.2026, wie am Desktop).
  */
 @Composable
-internal fun AlsKontaktAnlegen(model: AppModel, name: String, typ: String, firma: String = "", onSaved: (Kontakt) -> Unit) {
+internal fun AlsKontaktAnlegen(
+    model: AppModel, name: String, typ: String, firma: String = "", anschrift: (KontaktForm) -> KontaktForm = { it }, onSaved: (Kontakt) -> Unit,
+) {
     var dialog by remember { mutableStateOf(false) }
     val q = name.trim()
     val bekannt = Kontakte.bekannt(model.kontakte, q) || Kontakte.bekannt(model.kontakte, firma) ||
@@ -221,7 +225,7 @@ internal fun AlsKontaktAnlegen(model: AppModel, name: String, typ: String, firma
         }
     }
     if (dialog) {
-        KontaktAnlegenDialog(model, q, typ, onDismiss = { dialog = false }) { k ->
+        KontaktAnlegenDialog(model, q, typ, anschrift, onDismiss = { dialog = false }) { k ->
             dialog = false
             onSaved(k)
         }
@@ -233,12 +237,14 @@ internal fun AlsKontaktAnlegen(model: AppModel, name: String, typ: String, firma
  * Desktop: Sponsor bei Einnahmen und Rechnungen, Lieferant bei Ausgaben, Spender bei Spenden. Weitere Angaben (Adresse, Bank …) später unter Kontakte.
  */
 @Composable
-private fun KontaktAnlegenDialog(model: AppModel, name: String, typ: String, onDismiss: () -> Unit, onSaved: (Kontakt) -> Unit) {
+private fun KontaktAnlegenDialog(model: AppModel, name: String, typ: String, anschrift: (KontaktForm) -> KontaktForm, onDismiss: () -> Unit, onSaved: (Kontakt) -> Unit) {
     var art by remember { mutableStateOf("legal") }
     var text by remember { mutableStateOf(name) }
     var typen by remember { mutableStateOf(listOf(typ)) }
     var fehler by remember { mutableStateOf<String?>(null) }
-    val basis = remember { model.kontaktNeu() }
+    val leer = remember { model.kontaktNeu() }
+    val basis = remember { anschrift(leer) }
+    val adresse = listOf("${basis.strasse} ${basis.hausnummer}".trim(), "${basis.plz} ${basis.ort}".trim()).filter { it.isNotEmpty() }.joinToString(", ")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Als Kontakt anlegen") },
@@ -257,7 +263,8 @@ private fun KontaktAnlegenDialog(model: AppModel, name: String, typ: String, onD
                         Text(v)
                     }
                 }
-                Text("Adresse, Bankverbindung und weitere Angaben später unter Kontakte.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (adresse.isNotEmpty()) Text("Anschrift wird übernommen: $adresse", style = MaterialTheme.typography.bodySmall)
+                Text(if (adresse.isEmpty()) "Adresse, Bankverbindung und weitere Angaben später unter Kontakte." else "Bankverbindung und weitere Angaben später unter Kontakte.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 fehler?.let { Fehlertext(it) }
             }
         },

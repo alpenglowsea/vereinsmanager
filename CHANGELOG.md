@@ -176,6 +176,29 @@ nimmt auf. Regeln in `src/utils/antragRegeln.ts`, PDF-Aufbau in
   nicht mehr geschrieben; in älteren Dateien überlesen. Die Datenbank
   entfernt die beiden Bereiche samt Inhalt beim ersten Start (Version 10).
 
+### Eigene Mitgliedschaftsstatus, Unterschriften des Vorstands, Reiter „Finanzen“ (30.12.2026)
+
+Wünsche Johannes. Alles am Desktop **und** am Handy.
+
+- **Mitgliedschaftsstatus selbst festlegen** (Einstellungen → Vereinsstammdaten bzw. Verein): eigene Status anlegen, alle
+  umbenennen, löschen mit Verschieben oder ohne, wiederherstellen. Jeder Status hat ein Verhalten („zählt wie Aktiv, Passiv,
+  Ruhend oder Gekündigt“); danach richten sich Beitragslauf, Statistik und Einladungen. „Aktiv“ und „Gekündigt“ lassen sich
+  nicht löschen, weil die App sie selbst setzt. Der Status erscheint mit seinem Namen in Liste, Filter, Formular,
+  Sammelbearbeitung, Export, Import und Historie.
+- **Unterschriften der Vorstandsmitglieder**: jede Person hinterlegt ihre Unterschrift und wählt die Dokumente:
+  Spendenbescheinigung, Sitzungsprotokoll, Einladung, Rechnung. Außer beim Protokoll gilt je Dokument eine Person. Ein
+  Protokoll wird nie von selbst unterschrieben; im Unterschriftsfenster erscheint der Knopf „Hinterlegte Unterschrift
+  einsetzen“. Die bisherige Unterschrift ohne Namen gilt weiter für Spendenbescheinigungen, bis sie jemandem zugeordnet ist.
+- **Neuer Reiter „Finanzen“**: Steuerliche Angaben, SEPA und Kontenrahmen. Der Sprung aus dem Beitragslauf führt am Handy dorthin.
+- **Entfernt:** Reiter „Projekt unterstützen“ und die Kachel „Offizielle Vereinsstammdaten“.
+- **Kontaktfenster:** PLZ und Ort waren mit „12345 Musterstadt“ vorbelegt und wurden mitgespeichert. Jetzt sind die Felder
+  leer; das Beispiel steht grau darin und verschwindet beim Hineinklicken.
+- **„+ Kontakt“:** erscheint am Desktop nicht mehr bei Mitgliedern (wie am Handy). Aus Rechnung und Spende kommt die Anschrift mit.
+- **Splittbuchung:** Wechselt man nach dem Aufteilen zwischen Einnahme und Ausgabe, wechselt Teil 1 das Konto mit, solange an
+  den Teilen nichts geändert wurde.
+- Sicherung „Ergänzen“ nimmt eigene Status der Datei dazu.
+- Prüfagent: drei neue Bedienprüfungen am Desktop, acht am Handy (darunter die Filter T-489 bis T-492).
+
 ### Prüfagent, Splittbuchung, „+ Kontakt“ bei Rechnungen und Spenden (30.12.2026)
 
 - **Splittbuchung am Desktop:** „Als Splittbuchung aufteilen“ übernimmt jetzt in Teil 1, was im Fenster schon gewählt

@@ -7,7 +7,7 @@ export async function pruefe(p) {
   const s = p.seite;
   const vorher = await p.daten();
   await p.menue('Einstellungen');
-  await s.getByText('3. Datensicherung und Import').click();
+  await s.getByText(/Datensicherung und Import/).click();
   await p.knopf('Sicherung herunterladen').click();
   await s.getByText('Sicherungspaket (.zip)').click();
   await s.getByText('Mit Passwort verschlüsseln').click();

@@ -1,13 +1,14 @@
 import { nummerVergeben } from '../utils/nummern';
 import { leseVorgaben, vorgabeFuer } from '../utils/beitragsVorgaben';
 import { kontoinhaberNachName, lokalesHeute } from '../utils/mitgliedRegeln';
+import { STANDARD_STATUS, statusAuswahl, statusFelder, statusKennung, type MitgliedsStatus } from '../utils/mitgliedsstatus';
+import { STATUS_PUNKT } from './StatusSchild';
 import { MitgliedsArt, STANDARD_ARTEN, aktiveArten, artName, istAustritt, istBeitragsfrei, standardArt } from '../utils/mitgliedsarten';
 import type { ClubSettings } from '../types';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Member,
   Gender,
-  MembershipStatus,
   MembershipType,
   PaymentMethod,
   FeePeriod,
@@ -51,6 +52,8 @@ interface MemberFormModalProps {
   beitragsVorgaben?: ClubSettings['membershipFeeDefaults'];
   /** Mitgliedsarten aus den Einstellungen (seit 25.11.2026 bearbeitbar). */
   arten?: readonly MitgliedsArt[];
+  /** Mitgliedschaftsstatus aus den Einstellungen (seit 30.12.2026 bearbeitbar). */
+  statusListe?: readonly MitgliedsStatus[];
   onSave: (member: Member, attachedDoc?: ClubDocument) => void | Promise<void>;
   onClose: () => void;
 }
@@ -76,6 +79,7 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
   existingMembers = [],
   beitragsVorgaben,
   arten = STANDARD_ARTEN,
+  statusListe = STANDARD_STATUS,
   onSave,
   onClose
 }) => {
@@ -111,6 +115,7 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
     entryDate: member?.entryDate || lokalesHeute(),
     exitDate: member?.exitDate || '',
     status: member?.status || 'active',
+    statusId: member?.statusId,
     department: member?.department || departments[0] || 'Fußball',
     membershipType: member?.membershipType || startArt,
     // Neues Mitglied: Vorgabe der Art, mit der das Formular startet (beitragsfrei: 0, keine Zahlweise)
@@ -179,11 +184,13 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
     }
   }, [member]);
 
-  const handleStatusChange = (newStatus: MembershipStatus) => {
+  const handleStatusChange = (kennung: string) => {
+    const { status: newStatus, statusId } = statusFelder(statusListe, kennung);
     if (newStatus === 'terminated') {
       setFormData(prev => ({
         ...prev,
         status: newStatus,
+        statusId,
         membershipType: 'ausgetreten',
         feeAmount: 0,
         feePeriod: 'none',
@@ -194,6 +201,7 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
       setFormData(prev => ({
         ...prev,
         status: newStatus,
+        statusId,
         membershipType: istAustritt(prev.membershipType) ? startArt : prev.membershipType
       }));
     }
@@ -205,6 +213,7 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
         ...prev,
         membershipType: newType,
         status: 'terminated',
+        statusId: prev.status === 'terminated' ? prev.statusId : undefined,
         feeAmount: 0,
         feePeriod: 'none',
         paymentMethod: 'exempt',
@@ -226,7 +235,7 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
       setFormData(prev => ({
         ...prev,
         membershipType: newType,
-        status: prev.status === 'terminated' ? 'active' : prev.status,
+        ...(prev.status === 'terminated' ? { status: 'active' as const, statusId: undefined } : {}),
         ...(vorgabe
           ? {
               feeAmount: vorgabe.amount,
@@ -931,14 +940,14 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
                       Mitgliedschaftsstatus *
                     </label>
                     <select
-                      value={formData.status}
-                      onChange={e => handleStatusChange(e.target.value as MembershipStatus)}
+                      aria-label="Mitgliedschaftsstatus"
+                      value={statusKennung(statusListe, formData)}
+                      onChange={e => handleStatusChange(e.target.value)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white font-medium dark:border-slate-700 dark:bg-slate-800"
                     >
-                      <option value="active">🟢 Aktiv</option>
-                      <option value="passive">⚪ Passiv</option>
-                      <option value="suspended">🟡 Ruhend</option>
-                      <option value="terminated">🔴 Gekündigt / Ausgetreten</option>
+                      {statusAuswahl(statusListe, statusKennung(statusListe, formData)).map(x => (
+                        <option key={x.id} value={x.id}>{STATUS_PUNKT[x.basis]} {x.name}</option>
+                      ))}
                     </select>
                   </div>
 

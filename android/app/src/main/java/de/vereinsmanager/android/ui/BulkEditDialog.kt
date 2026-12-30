@@ -89,7 +89,7 @@ fun BulkEditDialog(model: AppModel, members: List<Member>, onDismiss: () -> Unit
                     }
                 }
                 Haken("Status", status != null, { status = if (it) "active" else null }) {
-                    Auswahl("", STATUS_FORM, status ?: "active") { status = it }
+                    Auswahl("", de.vereinsmanager.core.members.Mitgliedsstatus.auswahl(model.statusListe), status ?: "active") { status = it }
                 }
                 Haken("Mitgliedstyp", type != null, { type = if (it) de.vereinsmanager.core.members.Mitgliedsarten.standard(model.arten) else null }) {
                     Auswahl("", typAuswahl(model.arten, null), type ?: de.vereinsmanager.core.members.Mitgliedsarten.standard(model.arten)) { type = it }

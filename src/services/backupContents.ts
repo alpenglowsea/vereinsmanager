@@ -310,6 +310,18 @@ export function ergaenzeStammdaten(
     }
   }
 
+  // Eigene Mitgliedschaftsstatus der Datei dazunehmen, sonst verlören ihre Mitglieder den Namen; gleiche Kennung: der hiesige gilt
+  if (Array.isArray(datei.membershipStatuses) && Array.isArray(ergebnis.membershipStatuses)) {
+    const hier = ergebnis.membershipStatuses as { id?: string }[];
+    ergebnis.membershipStatuses = [...hier, ...(datei.membershipStatuses as { id?: string }[]).filter(s => !hier.some(h => h?.id === s?.id))];
+  }
+  // Gehört die Spendenunterschrift der Datei einem dortigen Vorstandsmitglied, kommt sie nur mit dessen Eintrag herein, nie ohne Namen
+  const mitNamen = (liste: unknown) =>
+    Array.isArray(liste) && liste.some((m: { signatureFor?: unknown }) => Array.isArray(m?.signatureFor) && m.signatureFor.includes('donation'));
+  if (mitNamen(datei.boardMembers) && !gleich(ergebnis.boardMembers, datei.boardMembers) && istLeer((vorhanden as Record<string, unknown>).signature)) {
+    delete ergebnis.signature;
+  }
+
   // Ältere Dateien kennen nur "chairman"/"treasurer" statt einer Vorstandsliste.
   // Liegt hier noch die Muster-Liste und bringt die Datei keine eigene mit,
   // würde sonst der Mustervorstand neben dem echten Namen stehen bleiben.

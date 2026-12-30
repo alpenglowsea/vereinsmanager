@@ -173,7 +173,7 @@ private fun VorschauSchritt(
     val rows: List<ImportRow> = remember(t, mapping, defaultDept, model.members) {
         MemberCsv.umwandeln(
             t.rows, mapping, model.members, model.departments, defaultDept.ifEmpty { null }, LocalDate.now(),
-            model.arten, model.antragEinstellungen().beitraege,
+            model.arten, model.antragEinstellungen().beitraege, model.statusListe,
         )
     }
     val gewaehlt = rows.filter { it.index !in abgewaehlt }

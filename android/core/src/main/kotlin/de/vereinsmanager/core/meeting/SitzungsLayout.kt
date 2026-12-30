@@ -6,7 +6,9 @@ import de.vereinsmanager.core.donation.Zeichnung
 import de.vereinsmanager.core.invoice.Mass
 import de.vereinsmanager.core.invoice.RechnungsLayout
 import de.vereinsmanager.core.members.Zeit
+import de.vereinsmanager.core.donation.UnterschriftBlock
 import de.vereinsmanager.core.settings.VereinsForm
+import de.vereinsmanager.core.settings.VorstandsUnterschriften
 
 /**
  * Einladung, Protokoll und Registerauszug als Zeichenbefehle für A4 hoch (Millimeter, Ursprung oben links), wie beim Antrag und bei der Rechnung.
@@ -106,7 +108,7 @@ object SitzungsLayout {
     private fun uhr(s: Sitzung): String = if (s.beginn.isBlank()) "" else "${s.beginn} Uhr" + if (s.ende.isNotBlank()) " bis ca. ${s.ende} Uhr" else ""
 
     /** Die Einladung mit Tagesordnung (§ 32 BGB). Voraussetzung: [Sitzungen.einladungFehlt] ist leer. */
-    fun einladung(s: Sitzung, verein: VereinsForm, m: Mass, briefpapier: Boolean = false, randOben: Double = 45.0): List<List<Zeichnung>> {
+    fun einladung(s: Sitzung, verein: VereinsForm, m: Mass, briefpapier: Boolean = false, randOben: Double = 45.0, unterzeichner: VorstandsUnterschriften.Hinterlegt? = null): List<List<Zeichnung>> {
         val t = baum(verein, m, briefpapier, randOben)
         t.kopf("EINLADUNG", Sitzungen.artName(s.art) + if (s.einladungsDatum.isNotBlank()) "  •  Einladung vom ${Zeit.deutsch(s.einladungsDatum)}" else "")
         t.absatz(s.titel, 12.0, fett = true, abstand = 3.0)
@@ -126,9 +128,11 @@ object SitzungsLayout {
         t.y += 3.0
         t.absatz("Bei der Einberufung ist der Gegenstand der Beschlussfassung zu bezeichnen (§ 32 Abs. 1 Satz 2 BGB); die Form und die Frist der Einladung richten sich nach der Satzung.", 8.0, farbe = GRAU)
         t.y += 4.0
-        t.platz(30.0)
-        t.absatz("Mit freundlichen Grüßen", 9.5, abstand = 8.0)
-        if (s.leitung.isNotBlank()) t.absatz(s.leitung, 9.5, abstand = 0.5)
+        t.platz(if (unterzeichner != null) 30.0 + UnterschriftBlock.HOEHE else 30.0)
+        t.absatz("Mit freundlichen Grüßen", 9.5, abstand = if (unterzeichner != null) 1.0 else 8.0)
+        // Hinterlegte Unterschrift (30.12.2026): steht mit ihrem Namen anstelle der Leitung
+        if (unterzeichner != null) { t.s.addAll(UnterschriftBlock.bauen(unterzeichner, L, t.y)); t.y += UnterschriftBlock.HOEHE + 4.0 }
+        else if (s.leitung.isNotBlank()) t.absatz(s.leitung, 9.5, abstand = 0.5)
         if (verein.name.isNotBlank()) t.absatz(verein.name, 9.5)
         t.fuss()
         return t.seiten

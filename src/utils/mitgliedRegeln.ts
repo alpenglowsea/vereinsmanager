@@ -73,7 +73,7 @@ const zahlweiseGesperrt = (m: Pick<Member, 'status' | 'membershipType'>) =>
   m.status === 'terminated' || m.membershipType === 'ausgetreten' || m.membershipType === 'terminated';
 
 function austreten(m: Member, heute: string): Member {
-  return { ...m, status: 'terminated', membershipType: 'ausgetreten', feeAmount: 0, feePeriod: 'none', paymentMethod: 'exempt', exitDate: m.exitDate || heute };
+  return { ...m, status: 'terminated', statusId: m.status === 'terminated' ? m.statusId : undefined, membershipType: 'ausgetreten', feeAmount: 0, feePeriod: 'none', paymentMethod: 'exempt', exitDate: m.exitDate || heute };
 }
 
 /**
@@ -86,7 +86,7 @@ function austreten(m: Member, heute: string): Member {
  */
 export function wendeSammelRegelnAn(
   alt: Member,
-  u: Pick<MemberBulkUpdates, 'membershipType' | 'status' | 'feePeriod' | 'paymentMethod' | 'feeAmount' | 'exitDate'>,
+  u: Pick<MemberBulkUpdates, 'membershipType' | 'status' | 'statusId' | 'feePeriod' | 'paymentMethod' | 'feeAmount' | 'exitDate'>,
   heute: string,
   arten: readonly MitgliedsArt[] = STANDARD_ARTEN
 ): { mitglied: Member; uebersprungen: string[] } {
@@ -97,11 +97,11 @@ export function wendeSammelRegelnAn(
     if (istAustritt(u.membershipType)) m = { ...austreten(m, heute), membershipType: u.membershipType };
     // Beitragsfreie Art (z. B. Ehrenmitglied): Beitrag 0, keine Zahlweise, beitragsfrei
     else if (istBeitragsfrei(arten, u.membershipType)) m = { ...m, membershipType: u.membershipType, feeAmount: 0, feePeriod: 'none', paymentMethod: 'exempt' };
-    else m = { ...m, membershipType: u.membershipType, status: m.status === 'terminated' ? 'active' : m.status };
+    else m = { ...m, membershipType: u.membershipType, ...(m.status === 'terminated' ? { status: 'active' as const, statusId: undefined } : {}) };
   }
-  if (u.status !== undefined && u.status !== m.status) {
-    if (u.status === 'terminated') m = austreten(m, heute);
-    else m = { ...m, status: u.status, membershipType: istAustritt(m.membershipType) ? standardArt(arten) : m.membershipType };
+  if (u.status !== undefined && (u.status !== m.status || u.statusId !== m.statusId)) {
+    if (u.status === 'terminated') m = { ...austreten(m, heute), statusId: u.statusId };
+    else m = { ...m, status: u.status, statusId: u.statusId, membershipType: istAustritt(m.membershipType) ? standardArt(arten) : m.membershipType };
   }
   if (u.feePeriod !== undefined && u.feePeriod !== m.feePeriod) {
     if (zahlweiseGesperrt(m)) uebersprungen.push('Zahlweise');

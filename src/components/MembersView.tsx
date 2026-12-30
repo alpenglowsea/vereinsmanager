@@ -3,7 +3,7 @@ import { useGemerkt } from '../utils/gemerkteFilter';
 import { FilterZuruecksetzen } from './FilterZuruecksetzen';
 import { useSpaltenfilter, SpaltenfilterHinweis, mitFilter } from './SpaltenFilter';
 import { textFeld, zahlFeld, datumFeld, type SpaltenFeld } from '../utils/spaltenfilter';
-import { STATUS_TEXT, ZAHLART_TEXT, ZAHLWEISE_TEXT, GESCHLECHT_TEXT } from '../utils/protokollWerte';
+import { ZAHLART_TEXT, ZAHLWEISE_TEXT, GESCHLECHT_TEXT } from '../utils/protokollWerte';
 import { TelefonKnopf } from './TelefonKnopf';
 import { Member, ClubSettings, MemberBulkUpdates } from '../types';
 import { ExportService } from '../services/exportService';
@@ -35,6 +35,8 @@ import { bestaetige } from '../utils/dialoge';
 
 import { lokalesHeute } from '../utils/mitgliedRegeln';
 import { leseArten, artName } from '../utils/mitgliedsarten';
+import { leseStatus, statusAuswahl, statusKennung, statusName, statusNameVon } from '../utils/mitgliedsstatus';
+import { STATUS_PUNKT, StatusSchild } from './StatusSchild';
 export type MemberSortField =
   | 'number'
   | 'name'
@@ -191,6 +193,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
 }) => {
   // Mitgliedsarten aus den Einstellungen (seit 25.11.2026 bearbeitbar); gemerkt, damit die sortierte Liste nicht bei jedem Zeichnen neu entsteht
   const arten = useMemo(() => leseArten(settings.membershipTypes), [settings.membershipTypes]);
+  const statusListe = useMemo(() => leseStatus(settings.membershipStatuses), [settings.membershipStatuses]);
   /**
    * Klick auf einen ändernden Knopf. Ohne Schreibrecht wird nicht die
    * Aktion ausgeführt, sondern der Hinweis gezeigt.
@@ -669,7 +672,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       }
 
       // Status filter
-      if (statusFilter !== 'all' && m.status !== statusFilter) return false;
+      if (statusFilter !== 'all' && statusKennung(statusListe, m) !== statusFilter) return false;
 
       // Department filter
       if (deptFilter !== 'all' && m.department !== deptFilter) return false;
@@ -688,7 +691,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       } else if (sortBy === 'name') {
         comparison = `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`);
       } else if (sortBy === 'status') {
-        comparison = a.status.localeCompare(b.status);
+        comparison = statusName(statusListe, a).localeCompare(statusName(statusListe, b), 'de');
       } else if (sortBy === 'department') {
         comparison = (a.department || '').localeCompare(b.department || '');
       } else if (sortBy === 'entryDate') {
@@ -736,7 +739,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       }
       return sortAsc ? comparison : -comparison;
     });
-  }, [members, arten, searchQuery, statusFilter, deptFilter, typeFilter, paymentFilter, sortBy, sortAsc]);
+  }, [members, arten, statusListe, searchQuery, statusFilter, deptFilter, typeFilter, paymentFilter, sortBy, sortAsc]);
 
   // Spaltenfilter wie in Excel (Wunsch Johannes, 7.12.2026): je Spalte, was sie zeigt. Gilt nach Suche und
   // Auswahlfiltern oben; Sortierung, Seiten, Auswahl und Export arbeiten mit dem Ergebnis.
@@ -744,7 +747,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
     () => [
       textFeld<Member>('number', 'ID', m => m.memberNumber),
       textFeld<Member>('name', 'Name', m => `${m.lastName}, ${m.firstName}`),
-      textFeld<Member>('status', 'Status', m => STATUS_TEXT[m.status] ?? m.status),
+      textFeld<Member>('status', 'Status', m => statusName(statusListe, m)),
       textFeld<Member>('department', 'Abteilung', m => m.department),
       datumFeld<Member>('entryDate', 'Eintritt', m => m.entryDate),
       textFeld<Member>('city', 'Wohnort', m => `${m.address?.zip || ''} ${m.address?.city || ''}`.trim()),
@@ -768,7 +771,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       textFeld<Member>('mandateReference', 'Mandatsreferenz', m => m.bankDetails?.mandateReference),
       textFeld<Member>('monthlyDueDay', 'Fälligkeitstag', m => (m.bankDetails?.monthlyDueDay ? `${m.bankDetails.monthlyDueDay}.` : ''))
     ],
-    [arten]
+    [statusListe, arten]
   );
   const spaltenfilter = useSpaltenfilter('mitglieder', vorgefilterteMitglieder, spaltenFelder);
   const filteredMembers = spaltenfilter.zeilen;
@@ -830,7 +833,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
   const handleExportSelectedCSV = () => {
     const toExport = selectedMembers.length > 0 ? selectedMembers : filteredMembers;
-    ExportService.exportMembersCSV(toExport, `mitglieder_${toExport.length}_ausgewaehlt.csv`, arten);
+    ExportService.exportMembersCSV(toExport, `mitglieder_${toExport.length}_ausgewaehlt.csv`, arten, statusListe);
   };
 
   const handleExportSelectedPDF = () => {
@@ -838,8 +841,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
     ExportService.exportMembersPDF(toExport, settings);
   };
 
-  const activeMembers = members.filter(m => m.status === 'active');
-  const passiveMembers = members.filter(m => m.status === 'passive');
+  // Genau diese beiden Status, damit die Kachel zählt, was ein Klick darauf zeigt (eigene Status zählen nicht mit)
+  const activeMembers = members.filter(m => statusKennung(statusListe, m) === 'active');
+  const passiveMembers = members.filter(m => statusKennung(statusListe, m) === 'passive');
   // Current active/passive/honorary/suspended members (excluding terminated/ausgetreten)
   const currentMembers = members.filter(m => m.status !== 'terminated' && m.membershipType !== 'ausgetreten' && m.membershipType !== 'terminated');
   const currentTotalCount = currentMembers.length;
@@ -888,7 +892,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       setIsExporting(true);
       const safeClub = (settings.clubName || 'Verein').replace(/[^a-zA-Z0-9äöüÄÖÜß_-]/g, '_');
       const filename = `mitglieder_${safeClub}_${lokalesHeute()}.csv`;
-      const result = await ExportService.exportMembersCSV(filteredMembers, filename, arten);
+      const result = await ExportService.exportMembersCSV(filteredMembers, filename, arten, statusListe);
       if (result.cancelled) {
         setExportStatus({
           type: 'info',
@@ -958,19 +962,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
     }
   };
 
-  const getStatusBadge = (status: Member['status']) => {
-    switch (status) {
-      case 'active':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">AKTIV</span>;
-      case 'passive':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">PASSIV</span>;
-      case 'suspended':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200">RUHEND</span>;
-      case 'terminated':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200">GEKÜNDIGT</span>;
-    }
-  };
-
   return (
     <div className="space-y-6 animate-in fade-in duration-150 relative pb-16">
       {sammelHinweis && (
@@ -1029,7 +1020,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               title={statusFilter === 'active' ? 'Klicken, um Filter aufzuheben' : 'Klicken, um nach aktiven Mitgliedern zu filtern'}
             >
               <p className={`text-[10px] uppercase font-bold tracking-wider ${statusFilter === 'active' ? 'text-emerald-100' : 'text-emerald-700 dark:text-emerald-300'}`}>
-                Aktiv
+                {statusNameVon(statusListe, 'active')}
               </p>
               <p className={`text-base font-bold font-mono ${statusFilter === 'active' ? 'text-white' : 'text-emerald-900 dark:text-emerald-100'}`}>
                 {activeCount}
@@ -1048,7 +1039,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               title={statusFilter === 'passive' ? 'Klicken, um Filter aufzuheben' : 'Klicken, um nach passiven Mitgliedern zu filtern'}
             >
               <p className={`text-[10px] uppercase font-bold tracking-wider ${statusFilter === 'passive' ? 'text-slate-200' : 'text-slate-600 dark:text-slate-300'}`}>
-                Passiv
+                {statusNameVon(statusListe, 'passive')}
               </p>
               <p className={`text-base font-bold font-mono ${statusFilter === 'passive' ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
                 {passiveCount}
@@ -1337,10 +1328,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
             className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:border-slate-800 dark:text-slate-200"
           >
             <option value="all">Alle Status</option>
-            <option value="active">🟢 Aktiv</option>
-            <option value="passive">⚪ Passiv</option>
-            <option value="suspended">🟡 Ruhend</option>
-            <option value="terminated">🔴 Gekündigt</option>
+            {statusAuswahl(statusListe, statusFilter).map(x => (
+              <option key={x.id} value={x.id}>{STATUS_PUNKT[x.basis]} {x.name}</option>
+            ))}
           </select>
 
           {/* Department Filter */}
@@ -1521,7 +1511,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                   ),
                   status: (
                     <td key="status" data-col-content="status" className="px-4 py-3 whitespace-nowrap overflow-hidden">
-                      {getStatusBadge(member.status)}
+                      <StatusSchild mitglied={member} liste={statusListe} />
                     </td>
                   ),
                   department: (
@@ -1764,6 +1754,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
           selectedMembers={selectedMembers}
           departments={settings.departments}
           arten={arten}
+          statusListe={statusListe}
           onSave={handleBulkUpdate}
           onClose={() => setIsBulkEditOpen(false)}
         />

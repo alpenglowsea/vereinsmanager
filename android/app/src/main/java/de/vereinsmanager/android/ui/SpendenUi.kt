@@ -350,7 +350,7 @@ fun SpendeFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier:
                         OutlinedButton(onClick = { mitgliedWahl = true }) { Text(if (f.mitgliedId.isEmpty()) "Mitglied wählen" else "Anderes Mitglied wählen") }
                     }
                     Feld("Name *", f.name, { f = f.copy(name = it) })
-                    AlsKontaktAnlegen(model, f.name, "donor") { k -> f = f.copy(name = k.anzeigeName) }
+                    AlsKontaktAnlegen(model, f.name, "donor", anschrift = { it.copy(strasse = f.strasse.trim(), hausnummer = f.hausnummer.trim(), plz = f.plz.trim(), ort = f.ort.trim(), land = f.land.trim().ifEmpty { it.land }) }) { k -> f = f.copy(name = k.anzeigeName) }
                     Feld("Straße", f.strasse, { f = f.copy(strasse = it) })
                     Feld("Hausnummer", f.hausnummer, { f = f.copy(hausnummer = it) })
                     Feld("PLZ", f.plz, { f = f.copy(plz = it) })
@@ -392,7 +392,7 @@ fun SpendeFormScreen(model: AppModel, id: String?, onDone: () -> Unit, modifier:
                         Switch(f.unterschrift && model.unterschrift != null, { f = f.copy(unterschrift = it) }, enabled = model.unterschrift != null)
                         Text("  Unterschrift ins PDF setzen", Modifier.weight(1f))
                     }
-                    if (model.unterschrift == null) Text("Dafür zuerst in den Einstellungen unterschreiben.", style = MaterialTheme.typography.bodySmall, color = sc.onSurfaceVariant)
+                    if (model.unterschrift == null) Text("Dafür zuerst unter Einstellungen → Verein bei „Unterschriften der Vorstandsmitglieder“ eine Unterschrift für die Spendenbescheinigung festlegen.", style = MaterialTheme.typography.bodySmall, color = sc.onSurfaceVariant)
                     if (geld && !verknuepft) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(buchungAnlegen, { buchungAnlegen = it }, enabled = model.konten.isNotEmpty())

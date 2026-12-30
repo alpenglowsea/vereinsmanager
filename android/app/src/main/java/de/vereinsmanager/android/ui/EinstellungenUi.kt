@@ -28,14 +28,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.vereinsmanager.android.AppModel
+import de.vereinsmanager.core.members.Mitgliedsstatus
 import de.vereinsmanager.core.settings.VereinsForm
 import de.vereinsmanager.core.settings.Vereinsdaten
 import de.vereinsmanager.core.settings.Vorstand
 
 /**
- * Einstellungen: Vereinsdaten, Vorstand, Sparten, Briefpapier, Aufnahmeantrag, Unterschrift, Datensicherung, Schnappschüsse,
- * Löschen, Spenden-Link und Fehlerbericht. Die Vereinsdaten stehen im selben Dokument wie am Desktop und gehen mit der Sicherung mit.
- * Vereinsdaten und Vorstand gelten erst mit „Speichern“; Sparten, Schnappschüsse und Löschen wirken sofort.
+ * Einstellungen: Allgemein, Verein (Vorstand, Unterschriften, Status, Sparten), Finanzen (SEPA, Steuer, Kontenrahmen),
+ * Datensicherung und Fehlerbericht. Die Vereinsdaten stehen im selben Dokument wie am Desktop und gehen mit der Sicherung mit.
+ * Verein und Finanzen gelten erst mit „Speichern“; Sparten, Schnappschüsse und Löschen wirken sofort.
  */
 @Composable
 fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
@@ -43,25 +44,36 @@ fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
     var vorstand by remember(model.vorstand) { mutableStateOf(model.vorstand) }
     var zeigeFehler by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<String?>(null) }
-    var unterschreiben by remember { mutableStateOf(false) }
-    var sigMeldung by remember { mutableStateOf<String?>(null) }
+    // Frühere Unterschrift ohne Namen, Mitgliedschaftsstatus und beim Löschen eines Status vorgemerkte Umzüge (von → nach)
+    var ohneNamen by remember(model.unterschriftOhneNamen) { mutableStateOf(model.unterschriftOhneNamen) }
+    var status by remember(model.statusListe) { mutableStateOf(model.statusListe) }
+    var statusUmzuege by remember(model.statusListe) { mutableStateOf(emptyMap<String, String>()) }
     var sicherungAnfrage by remember { mutableStateOf(false) }
     val fehler = Vereinsdaten.pruefen(f)
     fun fehlerFuer(k: String) = if (zeigeFehler) fehler[k] else null
     val vorstandFehler = Vorstand.pruefen(vorstand)
-    val geaendert = f != model.vereinsdaten || vorstand != model.vorstand
+    val statusFehler = Mitgliedsstatus.pruefen(status)
+    val vorstandGeaendert = vorstand != model.vorstand || ohneNamen != model.unterschriftOhneNamen
+    val finanzenGeaendert = mitFinanzen(model.vereinsdaten, f) != model.vereinsdaten
+    val geaendert = f != model.vereinsdaten || vorstandGeaendert || status != model.statusListe
+    val vereinGeaendert = vorstandGeaendert || status != model.statusListe || mitFinanzen(f, model.vereinsdaten) != model.vereinsdaten
     val antrag = rememberAntragEntwurf(model)
     fun vereinSpeichern() {
-        if (fehler.isNotEmpty() || vorstandFehler.isNotEmpty()) { zeigeFehler = true; meldung = "Bitte die markierten Felder prüfen." }
-        else model.vereinSpeichern(f, vorstand.takeIf { it != model.vorstand }) { e -> meldung = e ?: "Gespeichert." }
+        // Die Meldung nennt den Reiter: Verein und Finanzen werden zusammen gespeichert
+        val imVerein = vorstandFehler.isNotEmpty() || statusFehler.isNotEmpty() || "name" in fehler
+        if (imVerein || fehler.isNotEmpty()) { zeigeFehler = true; meldung = "Bitte die markierten Felder im Reiter „${if (imVerein) "Verein" else "Finanzen"}“ prüfen." }
+        else model.vereinSpeichern(
+            f, vorstand.takeIf { vorstandGeaendert }, ohneNamenBehalten = ohneNamen != null,
+            status = status.takeIf { it != model.statusListe }, statusUmzuege = statusUmzuege,
+        ) { e -> meldung = e ?: "Gespeichert." }
     }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    // Sprung aus dem Beitragslauf: zum Reiter „Verein“ wechseln; das gesuchte Feld holt sich selbst den Cursor.
+    // Sprung aus dem Beitragslauf: zum Reiter „Finanzen“ wechseln; das gesuchte Feld holt sich selbst den Cursor.
     val sprung = model.einstellungenFokus
     androidx.compose.runtime.LaunchedEffect(sprung) {
         if (sprung != null) {
-            tab = 1
+            tab = 2
             kotlinx.coroutines.delay(1500)
             model.einstellungenFokus = null
         }
@@ -79,7 +91,7 @@ fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
         }
     }
     val fokusVerwalter = androidx.compose.ui.platform.LocalFocusManager.current
-    val tabs = listOf("Allgemein" + if (antrag.geaendert) " •" else "", "Verein" + if (geaendert) " •" else "", "Datensicherung", "Unterstützen", "Fehler melden")
+    val tabs = listOf("Allgemein" + if (antrag.geaendert) " •" else "", "Verein" + if (vereinGeaendert) " •" else "", "Finanzen" + if (finanzenGeaendert) " •" else "", "Datensicherung", "Fehler melden")
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Beim Wechsel den Cursor aus dem alten Reiter nehmen, sonst bliebe er in einem unsichtbaren Feld (Tastatur offen).
@@ -97,22 +109,6 @@ fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
                             LeisteAnpassenKarte(model)
                             BriefpapierKarte(model)
                             AntragEinstellungenKarten(model, antrag)
-                            WieseKarte(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Unterschrift für Zuwendungsbestätigungen", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                    val u = model.unterschrift
-                                    if (u != null) UnterschriftVorschau(u) else Text("Noch keine Unterschrift hinterlegt.", style = MaterialTheme.typography.bodySmall)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { unterschreiben = true }, enabled = !model.busy) { Text(if (u == null) "Unterschreiben" else "Neu unterschreiben") }
-                                        if (u != null) OutlinedButton(onClick = { model.unterschriftSpeichern(null) { e -> sigMeldung = e ?: "Unterschrift gelöscht." } }, enabled = !model.busy) { Text("Löschen") }
-                                    }
-                                    Text(
-                                        "Die Unterschrift wird mit den Vereinsdaten gespeichert und steht damit auch in jeder Datensicherung. Sie kommt nur ins PDF, wenn Sie das beim jeweiligen Beleg einschalten.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                    if (sigMeldung != null) Text(sigMeldung!!, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
                                 SchutzKarte()
                                 VersionKarte()
                             }
@@ -128,25 +124,29 @@ fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
                                     Feld("E-Mail", f.email, { f = f.copy(email = it) }, keyboard = androidx.compose.ui.text.input.KeyboardType.Email, hinweis = "Steht im Briefkopf der Rechnungen")
                                     Feld("Telefon", f.telefon, { f = f.copy(telefon = it) }, keyboard = androidx.compose.ui.text.input.KeyboardType.Phone, hinweis = "Wird nur hier gepflegt (wie am Desktop), die App druckt es nirgends")
                                     Feld("Webseite", f.webseite, { f = f.copy(webseite = it) }, keyboard = androidx.compose.ui.text.input.KeyboardType.Uri, hinweis = "Wird nur hier gepflegt (wie am Desktop), die App druckt es nirgends")
-                                    Feld("Vereinsregister-Nr.", f.registernummer, { f = f.copy(registernummer = it) }, hinweis = "z. B. VR 12345 – steht in der Fußzeile der Rechnungen")
                                 }
                             }
                             VorstandKarte(vorstand, { vorstand = it }, if (zeigeFehler) vorstandFehler else emptyMap())
+                            VorstandsUnterschriftenKarte(vorstand, { vorstand = it }, ohneNamen, { ohneNamen = it })
                             SpartenKarte(model)
-                            KontenrahmenKarte(model)
+                            MitgliedsstatusKarte(model, status, { status = it }, if (zeigeFehler) statusFehler else emptyMap(), statusUmzuege, { statusUmzuege = it })
+                            }
+                            2 -> {
                             WieseKarte(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Lastschrifteinzug (SEPA)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                    Feld("Gläubiger-ID", f.glaeubigerId, { f = f.copy(glaeubigerId = it) }, fokus = sprung == "creditorId" && tab == 1, hinweis = "z. B. DE98ZZZ09999999999 – bekommt man bei der Bundesbank")
-                                    Feld("Vereinskonto IBAN", f.iban, { f = f.copy(iban = it) }, error = fehlerFuer("iban"), fokus = sprung == "creditorIban" && tab == 1)
-                                    Feld("Vereinskonto BIC", f.bic, { f = f.copy(bic = it) }, error = fehlerFuer("bic"), fokus = sprung == "creditorBic" && tab == 1)
+                                    Feld("Gläubiger-ID", f.glaeubigerId, { f = f.copy(glaeubigerId = it) }, fokus = sprung == "creditorId" && tab == 2, hinweis = "z. B. DE98ZZZ09999999999 – bekommt man bei der Bundesbank")
+                                    Feld("Vereinskonto IBAN", f.iban, { f = f.copy(iban = it) }, error = fehlerFuer("iban"), fokus = sprung == "creditorIban" && tab == 2)
+                                    Feld("Vereinskonto BIC", f.bic, { f = f.copy(bic = it) }, error = fehlerFuer("bic"), fokus = sprung == "creditorBic" && tab == 2)
                                     val fehlt = model.lastschriftFehlt
                                     if (fehlt != null) Text("Für den Beitragslauf noch nötig: $fehlt", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             WieseKarte(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Zuwendungsbestätigung (Spendenquittung)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                    Text("Steuerliche Angaben", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                    Text("Stehen auf Spendenbescheinigungen und Rechnungen.", style = MaterialTheme.typography.bodySmall)
+                                    Feld("Vereinsregister-Nr.", f.registernummer, { f = f.copy(registernummer = it) }, hinweis = "z. B. VR 12345 – steht in der Fußzeile der Rechnungen")
                                     Feld("Finanzamt", f.finanzamt, { f = f.copy(finanzamt = it) })
                                     Feld("Steuernummer", f.steuernummer, { f = f.copy(steuernummer = it) })
                                     DatumFeld("Freistellungsbescheid vom", f.freistellungsDatum, optional = true) { f = f.copy(freistellungsDatum = it) }
@@ -155,14 +155,14 @@ fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
                                     Feld("Gemeinnützige Zwecke", f.zweck, { f = f.copy(zweck = it) }, singleLine = false, hinweis = "Steht so auf der Bestätigung")
                                 }
                             }
+                            KontenrahmenKarte(model)
                             }
-                            2 -> {
+                            3 -> {
                                 SicherungKarte(model, exportAnfrage = sicherungAnfrage, onExportAnfrage = { sicherungAnfrage = false })
                                 JahresarchivKarte(model)
                                 SchnappschussKarte(model)
                                 LoeschenKarte(model, onSicherung = { sicherungAnfrage = true })
                             }
-                            3 -> UnterstuetzenKarte()
                             else -> FehlerMeldenKarte()
                         }
                     }
@@ -173,16 +173,17 @@ fun EinstellungenScreen(model: AppModel, modifier: Modifier = Modifier) {
         // Danach kurz die Meldung („Gespeichert.“ oder Fehler).
         when (tab) {
             0 -> SpeichernLeiste(antrag.geaendert, antrag.meldung, !model.busy, { antrag.meldung = null }) { antrag.speichern(model) }
-            1 -> SpeichernLeiste(geaendert, meldung, !model.busy, { meldung = null }) { vereinSpeichern() }
+            1, 2 -> SpeichernLeiste(geaendert, meldung, !model.busy, { meldung = null }) { vereinSpeichern() }
         }
     }
-    if (unterschreiben) {
-        UnterschriftDialog(
-            onDismiss = { unterschreiben = false },
-            onFertig = { u -> unterschreiben = false; model.unterschriftSpeichern(u) { e -> sigMeldung = e ?: "Unterschrift gespeichert." } },
-        )
-    }
 }
+
+/** [x] mit den Feldern des Reiters „Finanzen“ aus [aus]; so lässt sich erkennen, ob im Reiter „Verein“ etwas geändert ist. */
+private fun mitFinanzen(x: VereinsForm, aus: VereinsForm) = x.copy(
+    glaeubigerId = aus.glaeubigerId, iban = aus.iban, bic = aus.bic, finanzamt = aus.finanzamt, steuernummer = aus.steuernummer,
+    freistellungsDatum = aus.freistellungsDatum, feststellungsDatum = aus.feststellungsDatum, veranlagungszeitraum = aus.veranlagungszeitraum,
+    zweck = aus.zweck, registernummer = aus.registernummer,
+)
 
 /** Leiste am unteren Rand der Einstellungen: „Ungespeicherte Änderungen“ mit Speichern, oder die letzte Meldung. */
 @Composable

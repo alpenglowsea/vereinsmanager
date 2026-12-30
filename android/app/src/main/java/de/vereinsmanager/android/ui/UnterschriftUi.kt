@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import de.vereinsmanager.core.donation.Unterschrift
@@ -62,7 +64,7 @@ fun UnterschriftDialog(onDismiss: () -> Unit, onFertig: (Unterschrift) -> Unit) 
             Text("Bitte mit dem Finger in das weiße Feld unterschreiben.", style = MaterialTheme.typography.bodyMedium)
             Box(
                 Modifier.padding(top = 12.dp).fillMaxWidth().height(160.dp).background(Color.White).border(1.dp, MaterialTheme.colorScheme.outline)
-                    .onSizeChanged { groesse = it }
+                    .onSizeChanged { groesse = it }.semantics { contentDescription = "Unterschriftsfeld" }
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragStart = { p -> striche = striche + listOf(listOf(p)) },

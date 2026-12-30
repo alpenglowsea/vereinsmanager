@@ -48,6 +48,17 @@ object BackupMerge {
             val alt = ergebnis[schluessel]
             if (istLeer(alt) || alt == platzhalter[schluessel]) ergebnis[schluessel] = neu
         }
+        // Eigene Mitgliedschaftsstatus der Datei dazunehmen, sonst verlören ihre Mitglieder den Namen; gleiche Kennung: der hiesige gilt
+        val hier = ergebnis["membershipStatuses"] as? JsonArray
+        val dort = ausDatei["membershipStatuses"] as? JsonArray
+        if (hier != null && dort != null) {
+            fun id(e: JsonElement) = text((e as? JsonObject)?.get("id"))
+            ergebnis["membershipStatuses"] = JsonArray(hier + dort.filter { s -> hier.none { id(it) == id(s) } })
+        }
+        // Gehört die Spendenunterschrift der Datei einem dortigen Vorstandsmitglied, kommt sie nur mit dessen Eintrag herein, nie ohne Namen
+        val mitNamen = (ausDatei["boardMembers"] as? JsonArray).orEmpty()
+            .any { m -> ((m as? JsonObject)?.get("signatureFor") as? JsonArray).orEmpty().any { text(it) == "donation" } }
+        if (mitNamen && ergebnis["boardMembers"] != ausDatei["boardMembers"] && istLeer(vorhanden["signature"])) ergebnis.remove("signature")
         // Ältere Dateien kennen nur chairman/treasurer statt einer Vorstandsliste: Liegt hier noch die
         // Muster-Liste und bringt die Datei keine eigene mit, soll der Mustervorstand verschwinden.
         if (istLeer(ausDatei["boardMembers"]) && ergebnis["boardMembers"] == platzhalter["boardMembers"]) {
@@ -56,6 +67,5 @@ object BackupMerge {
         return JsonObject(ergebnis)
     }
 
-    @Suppress("unused")
     internal fun text(e: JsonElement?): String? = (e as? JsonPrimitive)?.contentOrNull
 }

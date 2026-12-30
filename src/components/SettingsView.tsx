@@ -22,14 +22,17 @@ import { MitgliedsArt, artenZumSpeichern, historieBeimSpeichern, leseArten, prue
 import { MitgliedsartenKarte, VorgabenEingabe } from './MitgliedsartenKarte';
 import { spartenNameFehler, ersetzeSparte, ersetzeSparteInBuchung, ersetzeInListe } from '../utils/sparteUmbenennen';
 import { BestaetigungsDialog } from './BestaetigungsDialog';
-import { UnterschriftFeld } from './UnterschriftFeld';
+import { MitgliedsstatusKarte } from './MitgliedsstatusKarte';
+import { VorstandsUnterschriftenKarte } from './VorstandsUnterschriftenKarte';
+import { MitgliedsStatus, endziel, leseStatus, pruefeStatus, statusFelder, statusHistorie, statusKennung, statusZumSpeichern } from '../utils/mitgliedsstatus';
+import { spendenUnterschrift, unterschriftOhneNamen } from '../utils/vorstandsUnterschriften';
+import type { Unterschrift } from '../utils/unterschrift';
 import { AntragEinstellungenKarte } from './AntragEinstellungenKarte';
 import { BriefpapierKarte } from './BriefpapierKarte';
 import { JahresarchivDialog, type JahresarchivModus } from './JahresarchivDialog';
 import { antragTexteZumSpeichern, leseAntragEinstellungen } from '../utils/antragRegeln';
-import { saveBlobWithLocationPicker, saveDataUrlAs } from '../utils/fileExportHelper';
+import { saveBlobWithLocationPicker } from '../utils/fileExportHelper';
 
-import QRCode from 'qrcode';
 import {
   Settings,
   Palette,
@@ -37,7 +40,6 @@ import {
   Building,
   Database,
   Users,
-  Shield,
   ShieldCheck,
   Download,
   Upload,
@@ -51,18 +53,10 @@ import {
   AlertTriangle,
   User as UserIcon,
   Check,
-  Sparkles,
-  Server,
-  CheckCheck,
   Mail,
-  Heart,
   ExternalLink,
   Copy,
-  Coffee,
-  QrCode,
-  ZoomIn,
   X,
-  Maximize2,
   Bug,
   MessageSquare,
   HelpCircle,
@@ -92,21 +86,6 @@ function vergissMerker(): void {
   vergissGeoeffneteArchive();
   vergissAlleFilter();
 }
-/**
- * Freiwillige Unterstützung des Projekts (Tab "Projekt unterstützen").
- * ---------------------------------------------------------------------------
- * Gilt für JEDEN Verein, der VereinsManager installiert — es unterstützt den
- * Ersteller der Software, nicht den jeweiligen Verein. Gehört deshalb bewusst
- * NICHT in ClubSettings (das sind die Vereinsstammdaten, die jeder Verein für
- * sich selbst pflegt), sondern ist ein reiner Code-Wert wie dieser hier.
- *
- * Früher stand dieser Link doppelt im Code (einmal in der Haupt-Kachel,
- * einmal im Vergrößerungs-Dialog) — dabei ist offenbar eine der beiden
- * Stellen versehentlich auf einen fremden PayPal-Account (paypal.me/strelitzerfc)
- * geändert worden. Jetzt gibt es nur noch diese eine Stelle.
- */
-const PROJECT_SUPPORT_URL = 'https://liberapay.com/alpenglowsea/';
-
 interface SettingsViewProps {
   settings: ClubSettings;
   /** Briefpapier geändert (Karte „Briefpapier“): neue Rechnungsvorlage an die App */
@@ -208,7 +187,7 @@ export const getInitialBoardMembers = (s: ClubSettings): BoardMember[] => {
   return list;
 };
 
-type SettingsTab = 'general' | 'club' | 'backup' | 'support' | 'bugreport';
+export type SettingsTab = 'general' | 'club' | 'finance' | 'backup' | 'bugreport';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
@@ -224,8 +203,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Tab sequence:
   // 1. Allgemeine Einstellungen
   // 2. Vereinsstammdaten
-  // 3. Datensicherung und Import
-  // 4. Projekt unterstützen
+  // 3. Finanzen
+  // 4. Datensicherung und Import
   // 5. Problem melden
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab || 'general');
   const [jahresarchiv, setJahresarchiv] = useState<JahresarchivModus | null>(null);
@@ -262,6 +241,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [arten, setArten] = useState<MitgliedsArt[]>(() => leseArten(settings.membershipTypes));
   const [artenFehler, setArtenFehler] = useState<Record<string, string>>({});
   const [verschiebungen, setVerschiebungen] = useState<Record<string, string>>({});
+  // Mitgliedschaftsstatus (30.12.2026), gleicher Aufbau wie die Arten
+  const [statusListe, setStatusListe] = useState<MitgliedsStatus[]>(() => leseStatus(settings.membershipStatuses));
+  const [statusFehler, setStatusFehler] = useState<Record<string, string>>({});
+  const [statusVerschiebungen, setStatusVerschiebungen] = useState<Record<string, string>>({});
+  // Frühere Unterschrift ohne Namen, bis sie jemandem zugeordnet ist
+  const [ohneNamen, setOhneNamen] = useState<Unterschrift | null>(() => unterschriftOhneNamen(settings));
   // Texte des Aufnahmeantrags (P29); leer oder Standard wird nicht gespeichert
   const [antragTexte, setAntragTexte] = useState(() => {
     const e = leseAntragEinstellungen(settings);
@@ -318,9 +303,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setBoardMembers(getInitialBoardMembers(settings));
     setVorgaben(vorgabenAlsEingabe(settings));
     setArten(leseArten(settings.membershipTypes));
+    setStatusListe(leseStatus(settings.membershipStatuses));
+    // Mit der Liste sind auch die vorgemerkten Umzüge verworfen
+    setStatusVerschiebungen({});
+    setOhneNamen(unterschriftOhneNamen(settings));
     const e = leseAntragEinstellungen(settings);
     setAntragTexte({ datenschutz: e.datenschutz, satzung: e.satzung });
   }, [settings, currentTheme]);
+
+  const unterschriftenVon = (liste: BoardMember[] | undefined) =>
+    JSON.stringify((liste || []).filter(m => m.signature || m.signatureFor?.length).map(m => [m.id, m.signature ?? null, [...(m.signatureFor || [])].sort()]));
+  const unterschriftenGeaendert =
+    unterschriftenVon(boardMembers) !== unterschriftenVon(settings.boardMembers) ||
+    JSON.stringify(ohneNamen) !== JSON.stringify(unterschriftOhneNamen(settings));
 
   const [newDepartment, setNewDepartment] = useState('');
   // Meldung direkt bei der Spartenliste (die allgemeine Statusmeldung steht
@@ -331,31 +326,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     type: 'success' | 'error' | 'info';
     text: string;
   } | null>(null);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
-
-  // QR-Code für die freiwillige Projektunterstützung (Tab 6): wird aus
-  // PROJECT_SUPPORT_URL selbst erzeugt statt als Bilddatei mitgeliefert zu
-  // werden — Link und QR-Code können dadurch nie mehr auseinanderlaufen, wie
-  // es dem alten PayPal-Screenshot passiert ist.
-  const [projectSupportQrUrl, setProjectSupportQrUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let abgebrochen = false;
-    QRCode.toDataURL(PROJECT_SUPPORT_URL, {
-      width: 480,
-      margin: 1,
-      color: { dark: '#0f172a', light: '#ffffff' }
-    })
-      .then(url => {
-        if (!abgebrochen) setProjectSupportQrUrl(url);
-      })
-      .catch(fehler => {
-        console.error('QR-Code für die Projektunterstützung konnte nicht erzeugt werden:', fehler);
-      });
-    return () => {
-      abgebrochen = true;
-    };
-  }, []);
-
   /**
    * Gelesene, aber noch nicht eingespielte Datensicherung samt Abgleich.
    * Solange hier etwas steht, ist der Bestätigungsdialog offen und am
@@ -530,11 +500,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
     }
     setArtenFehler(fehlerArten);
-    if (Object.keys(fehlerVorstand).length > 0 || Object.keys(fehlerArten).length > 0) {
+    const fehlerStatus = pruefeStatus(statusListe);
+    setStatusFehler(fehlerStatus);
+    const hat = (f: Record<string, string>) => Object.keys(f).length > 0;
+    if (hat(fehlerVorstand) || hat(fehlerArten) || hat(fehlerStatus)) {
       setClubSaveFehler(
-        Object.keys(fehlerVorstand).length > 0
-          ? 'Nicht gespeichert: Bitte die rot markierten Angaben beim Vorstand prüfen.'
-          : 'Nicht gespeichert: Bitte die rot markierten Angaben bei den Mitgliedsarten prüfen.'
+        `Nicht gespeichert: Bitte im Reiter „Vereinsstammdaten“ die rot markierten Angaben ${
+          hat(fehlerVorstand) ? 'beim Vorstand' : hat(fehlerStatus) ? 'beim Mitgliedschaftsstatus' : 'bei den Mitgliedsarten'
+        } prüfen.`
       );
       return;
     }
@@ -557,6 +530,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       boardMembers: vorstand,
       membershipFeeDefaults: vorgabenWerte,
       membershipTypes: artenZumSpeichern(arten),
+      membershipStatuses: statusZumSpeichern(statusListe),
+      signature: spendenUnterschrift(vorstand, ohneNamen),
       ...antragTexteZumSpeichern(antragTexte.datenschutz, antragTexte.satzung),
     };
     setFormData(updated);
@@ -565,10 +540,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       // Historie für Arten, die ohne Verschieben gelöscht oder die wiederhergestellt wurden (T-402); vor dem Speichern ermittelt
       // Vergleich mit dem gespeicherten Stand (frisch gelesen, nicht dem beim Öffnen übergebenen)
-      const historie = historieBeimSpeichern(leseArten((await StorageService.getSettings()).membershipTypes), arten, verschiebungen);
+      const gespeichert = await StorageService.getSettings();
+      const historie = historieBeimSpeichern(leseArten(gespeichert.membershipTypes), arten, verschiebungen);
+      const historieStatus = statusHistorie(leseStatus(gespeichert.membershipStatuses), statusListe, statusVerschiebungen);
       await onSaveSettings(updated);
+      const jetzt = new Date().toISOString();
+      for (const h of historieStatus) {
+        for (const m of members.filter(x => statusKennung(statusListe, x) === h.id)) {
+          await StorageService.protokolliereAmMitglied(
+            m.id,
+            { summary: h.summary, changes: [{ field: 'status', label: 'Mitgliedsstatus', oldValue: h.alt, newValue: h.neu }] },
+            jetzt,
+            BEARBEITER
+          );
+        }
+      }
       if (historie.length > 0) {
-        const jetzt = new Date().toISOString();
         for (const h of historie) {
           for (const m of members.filter(x => x.membershipType === h.id)) {
             await StorageService.protokolliereAmMitglied(
@@ -582,20 +569,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
       // Beim Löschen einer Art vorgemerkte Umzüge jetzt ausführen (mit Eintrag in der Historie)
       const umzuege = Object.entries(verschiebungen);
+      const statusUmzuege = Object.entries(statusVerschiebungen);
       if (umzuege.length > 0) {
         for (const [von, nach] of umzuege) {
-          // Kette auflösen (A → B, und B wurde danach selbst nach C verschoben: A → C)
-          let ziel = nach;
-          for (let i = 0; i < umzuege.length && verschiebungen[ziel]; i++) ziel = verschiebungen[ziel];
+          const ziel = endziel(verschiebungen, nach);
           const ids = members.filter(m => m.membershipType === von).map(m => m.id);
           if (ids.length) await StorageService.bulkUpdateMembers(ids, { membershipType: ziel });
         }
         setVerschiebungen({});
-        onDataReload?.(true);
       }
+      // Status zuletzt: Ein Wechsel der Art macht aus „gekündigt“ wieder „aktiv“ und würde den Umzug sonst aufheben
+      for (const [von, nach] of statusUmzuege) {
+        const ids = members.filter(m => statusKennung(statusListe, m) === von).map(m => m.id);
+        if (ids.length) await StorageService.bulkUpdateMembers(ids, statusFelder(statusListe, endziel(statusVerschiebungen, nach)));
+      }
+      setStatusVerschiebungen({});
+      if (umzuege.length + statusUmzuege.length > 0) onDataReload?.(true);
       setIsSavingClub(false);
       setClubSaveSuccess(true);
-      setClubSaveFeedbackText('Vereinsstammdaten erfolgreich gespeichert!');
+      setClubSaveFeedbackText('Alle Angaben übernommen.');
       setStatusMsg({ type: 'success', text: 'Einstellungen & Vereinsstammdaten wurden erfolgreich gespeichert.' });
 
       setTimeout(() => {
@@ -1250,7 +1242,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Systemeinstellungen
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                Konfigurieren Sie Erscheinungsbild, Vereinsstammdaten, Passwort und Backups.
+                Konfigurieren Sie Erscheinungsbild, Vereinsstammdaten, Finanzen und Datensicherung.
               </p>
             </div>
           </div>
@@ -1267,7 +1259,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Tab Navigation with exact requested sequence */}
+        {/* Reiter */}
         <div className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 gap-1 sm:gap-2 pt-6 text-xs font-bold text-slate-600 dark:text-slate-400">
           {/* 1. Allgemeine Einstellungen */}
           <button
@@ -1297,7 +1289,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>2. Vereinsstammdaten</span>
           </button>
 
-          {/* 3. Datensicherung und Import */}
+          {/* 3. Finanzen */}
+          <button
+            type="button"
+            onClick={() => switchTab('finance')}
+            className={`pb-3.5 px-3 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'finance'
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400 font-bold'
+                : 'border-transparent hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <CreditCard className="w-4 h-4" />
+            <span>3. Finanzen</span>
+          </button>
+
+          {/* 4. Datensicherung und Import */}
           <button
             type="button"
             onClick={() => switchTab('backup')}
@@ -1308,21 +1314,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             <Database className="w-4 h-4" />
-            <span>3. Datensicherung und Import</span>
-          </button>
-
-          {/* 4. Projekt unterstützen */}
-          <button
-            type="button"
-            onClick={() => switchTab('support')}
-            className={`pb-3.5 px-3 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'support'
-                ? 'border-rose-500 text-rose-600 dark:text-rose-400 dark:border-rose-400 font-bold'
-                : 'border-transparent hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <Heart className={`w-4 h-4 ${activeTab === 'support' ? 'text-rose-500 fill-rose-500' : 'text-rose-400'}`} />
-            <span>4. Projekt unterstützen</span>
+            <span>4. Datensicherung und Import</span>
           </button>
 
           {/* 5. Problem melden (Bugreporting) */}
@@ -1592,26 +1584,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: VEREINSSTAMMDATEN */}
-      {activeTab === 'club' && (
+      {/* REITER 2 UND 3: VEREINSSTAMMDATEN, FINANZEN. Ein Formular: „Speichern“ sichert die Eingaben beider Reiter. */}
+      {(activeTab === 'club' || activeTab === 'finance') && (
         <>
         <form onSubmit={handleSaveClub} className="space-y-5 animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-          <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-2xl">
-              <Building className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Offizielle Vereinsstammdaten
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Diese Angaben erscheinen auf Anträgen, Spendenquittungen, Rechnungen und im SEPA-Lastschriftlauf.
-              </p>
-            </div>
-          </div>
-          </div>
-
+          {activeTab === 'club' && (<>
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start sm:items-center gap-4">
@@ -2002,165 +1979,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-            <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-2xl">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">Steuerliche Angaben</h3>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Vereinsregisternummer (VR-Nr.)
-              </label>
-              <input
-                type="text"
-                value={formData.associationNumber}
-                onChange={e => setFormData({ ...formData, associationNumber: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. VR 48219 Amtsgericht Musterstadt"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Steuernummer (Finanzamt)
-              </label>
-              <input
-                type="text"
-                value={formData.taxNumber}
-                onChange={e => setFormData({ ...formData, taxNumber: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. 112/5840/1922"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Zuständiges Finanzamt
-              </label>
-              <input
-                type="text"
-                value={formData.taxOffice || ''}
-                onChange={e => setFormData({ ...formData, taxOffice: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. Finanzamt Musterstadt"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Datum Freistellungsbescheid
-              </label>
-              <input
-                type="text"
-                value={formData.taxExemptionDate || ''}
-                onChange={e => setFormData({ ...formData, taxExemptionDate: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. 15.03.2024"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Veranlagungszeitraum (laut Freistellungsbescheid)
-              </label>
-              <input
-                type="text"
-                value={formData.taxAssessmentPeriod || ''}
-                onChange={e => setFormData({ ...formData, taxAssessmentPeriod: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. 2022 - 2024"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Datum Feststellungsbescheid (§ 60a AO)
-              </label>
-              <input
-                type="text"
-                value={formData.taxStatementDate || ''}
-                onChange={e => setFormData({ ...formData, taxStatementDate: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. 15.03.2024"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Steuerbegünstigte Zwecke (laut Satzung / Bescheid)
-              </label>
-              <input
-                type="text"
-                value={formData.promotedPurposes || ''}
-                onChange={e => setFormData({ ...formData, promotedPurposes: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                placeholder="z.B. Förderung des Sports (§ 52 Abs. 2 Satz 1 Nr. 21 AO)"
-              />
-              <p className="text-2xs text-slate-500 dark:text-slate-400 mt-1">
-                Diese Angaben stehen auf allen Zuwendungsbestätigungen. Ändern sie sich (neuer Freistellungsbescheid), gelten sie automatisch für alle neu erstellten Bescheinigungen. Bereits ausgestellte behalten ihre damaligen Angaben.
-              </p>
-            </div>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-              <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-300">
-                <CreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>SEPA-Gläubiger- & Vereinskonto-Stammdaten</span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Diese Angaben werden als Gläubiger (Creditor) in die offiziellen SEPA XML-Dateien (pain.008) für Ihre Bank eingebettet.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Gläubiger-ID (CI) *
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.creditorId}
-                    onChange={e => setFormData({ ...formData, creditorId: e.target.value.toUpperCase().trim() })}
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                    placeholder="DE98ZZZ09999999999"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Vereins-IBAN (Gutschrift) *
-                  </label>
-                  <input
-                    type="text"
-                    value={formatIbanWithSpaces(formData.creditorIban || '')}
-                    onChange={e => {
-                      const clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                      setFormData({ ...formData, creditorIban: clean });
-                    }}
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 tracking-wider"
-                    placeholder="DE89 3705 0198 0000 0123 45"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Vereins-BIC / SWIFT
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.creditorBic || ''}
-                    onChange={e => setFormData({ ...formData, creditorBic: e.target.value.toUpperCase().trim() })}
-                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
-                    placeholder="BYLADEM1001"
-                  />
-                </div>
-              </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -2344,23 +2162,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">Unterschrift für Zuwendungsbestätigungen</h3>
-              <p className="text-2xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Wird auf Wunsch je Bestätigung rechts neben Ort und Datum ins PDF gesetzt. Dasselbe Format wie in der Handy-App; eine dort gezeichnete Unterschrift kommt mit der Sicherung hierher.
-              </p>
-              {JSON.stringify(formData.signature ?? null) !== JSON.stringify(settings.signature ?? null) && (
-                <p className="text-2xs font-semibold text-amber-700 dark:text-amber-300 mt-1">
-                  Noch nicht gespeichert – gilt erst nach „Speichern“ unten auf der Seite.
-                </p>
-              )}
-            </div>
-            <UnterschriftFeld
-              wert={formData.signature}
-              onChange={u => setFormData(prev => ({ ...prev, signature: u }))}
-            />
-          </div>
+          <VorstandsUnterschriftenKarte
+            vorstand={boardMembers}
+            onVorstand={setBoardMembers}
+            ohneNamen={ohneNamen}
+            onOhneNamen={setOhneNamen}
+            ungespeichert={unterschriftenGeaendert}
+          />
+
+          <MitgliedsstatusKarte
+            liste={statusListe}
+            onListe={l => {
+              setStatusListe(l);
+              setStatusFehler({});
+            }}
+            fehler={statusFehler}
+            members={members}
+            verschiebungen={statusVerschiebungen}
+            onVerschiebungen={setStatusVerschiebungen}
+          />
 
           <MitgliedsartenKarte
             arten={arten}
@@ -2394,6 +2214,169 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }}
           />
 
+          </>)}
+
+          {activeTab === 'finance' && (<>
+          <div data-karte="steuer" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
+            <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+              <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-2xl">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Steuerliche Angaben</h3>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Vereinsregisternummer (VR-Nr.)
+              </label>
+              <input
+                type="text"
+                value={formData.associationNumber}
+                onChange={e => setFormData({ ...formData, associationNumber: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. VR 48219 Amtsgericht Musterstadt"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Steuernummer (Finanzamt)
+              </label>
+              <input
+                type="text"
+                value={formData.taxNumber}
+                onChange={e => setFormData({ ...formData, taxNumber: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. 112/5840/1922"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Zuständiges Finanzamt
+              </label>
+              <input
+                type="text"
+                value={formData.taxOffice || ''}
+                onChange={e => setFormData({ ...formData, taxOffice: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. Finanzamt Musterstadt"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Datum Freistellungsbescheid
+              </label>
+              <input
+                type="text"
+                value={formData.taxExemptionDate || ''}
+                onChange={e => setFormData({ ...formData, taxExemptionDate: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. 15.03.2024"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Veranlagungszeitraum (laut Freistellungsbescheid)
+              </label>
+              <input
+                type="text"
+                value={formData.taxAssessmentPeriod || ''}
+                onChange={e => setFormData({ ...formData, taxAssessmentPeriod: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. 2022 - 2024"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Datum Feststellungsbescheid (§ 60a AO)
+              </label>
+              <input
+                type="text"
+                value={formData.taxStatementDate || ''}
+                onChange={e => setFormData({ ...formData, taxStatementDate: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. 15.03.2024"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Steuerbegünstigte Zwecke (laut Satzung / Bescheid)
+              </label>
+              <input
+                type="text"
+                value={formData.promotedPurposes || ''}
+                onChange={e => setFormData({ ...formData, promotedPurposes: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                placeholder="z.B. Förderung des Sports (§ 52 Abs. 2 Satz 1 Nr. 21 AO)"
+              />
+              <p className="text-2xs text-slate-500 dark:text-slate-400 mt-1">
+                Diese Angaben stehen auf allen Zuwendungsbestätigungen. Ändern sie sich (neuer Freistellungsbescheid), gelten sie automatisch für alle neu erstellten Bescheinigungen. Bereits ausgestellte behalten ihre damaligen Angaben.
+              </p>
+            </div>
+            </div>
+          </div>
+
+          <div data-karte="sepa" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
+              <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-300">
+                <CreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <span>SEPA-Gläubiger- & Vereinskonto-Stammdaten</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Diese Angaben werden als Gläubiger (Creditor) in die offiziellen SEPA XML-Dateien (pain.008) für Ihre Bank eingebettet.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Gläubiger-ID (CI) *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.creditorId}
+                    onChange={e => setFormData({ ...formData, creditorId: e.target.value.toUpperCase().trim() })}
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="DE98ZZZ09999999999"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Vereins-IBAN (Gutschrift) *
+                  </label>
+                  <input
+                    type="text"
+                    value={formatIbanWithSpaces(formData.creditorIban || '')}
+                    onChange={e => {
+                      const clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                      setFormData({ ...formData, creditorIban: clean });
+                    }}
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 tracking-wider"
+                    placeholder="DE89 3705 0198 0000 0123 45"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Vereins-BIC / SWIFT
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.creditorBic || ''}
+                    onChange={e => setFormData({ ...formData, creditorBic: e.target.value.toUpperCase().trim() })}
+                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
+                    placeholder="BYLADEM1001"
+                  />
+                </div>
+              </div>
+          </div>
+          </>)}
+
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
           <div className="pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             {/* Inline Feedback Banner directly in view of the user */}
@@ -2410,7 +2393,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div>
                     <span className="font-bold block">Erfolgreich gespeichert!</span>
                     <span className="text-2xs text-emerald-700 dark:text-emerald-300">
-                      {clubSaveFeedbackText} Alle Änderungen an Vorstand, Sparten und Stammdaten sind gesichert.
+                      {clubSaveFeedbackText} Gesichert sind die Eingaben in „Vereinsstammdaten“ und „Finanzen“.
                     </span>
                   </div>
                 </div>
@@ -2427,7 +2410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/60 shadow-emerald-600/20'
                     : 'bg-blue-600 hover:bg-blue-700 text-white'
                 }`}
-                title="Vereinsstammdaten speichern"
+                title="Speichert die Eingaben in „Vereinsstammdaten“ und „Finanzen“"
               >
                 {isSavingClub ? (
                   <>
@@ -2437,12 +2420,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ) : clubSaveSuccess ? (
                   <>
                     <Check className="w-4 h-4" />
-                    <span>Vereinsstammdaten erfolgreich gespeichert!</span>
+                    <span>Erfolgreich gespeichert!</span>
                   </>
                 ) : (
                   <>
                     <Building className="w-4 h-4" />
-                    <span>Vereinsstammdaten speichern</span>
+                    <span>{activeTab === 'finance' ? 'Finanzangaben speichern' : 'Vereinsstammdaten speichern'}</span>
                   </>
                 )}
               </button>
@@ -2450,10 +2433,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           </div>
         </form>
-        {/* Eigene Karte außerhalb des Formulars: Ihre Änderungen gelten sofort, ohne „Vereinsstammdaten speichern“. */}
-        <div className="mt-5">
-          <KontenrahmenKarte />
-        </div>
+        {/* Eigene Karte außerhalb des Formulars: Ihre Änderungen gelten sofort, ohne „Speichern“. */}
+        {activeTab === 'finance' && (
+          <div className="mt-5">
+            <KontenrahmenKarte />
+          </div>
+        )}
         </>
       )}
 
@@ -2762,200 +2747,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: PROJEKT UNTERSTÜTZEN & SPENDEN */}
-      {activeTab === 'support' && (
-        <div className="space-y-6 animate-in fade-in duration-150">
-          {/* Header Banner */}
-          <div className="bg-gradient-to-br from-rose-500/10 via-pink-500/5 to-amber-500/10 dark:from-rose-950/40 dark:via-slate-900 dark:to-amber-950/20 border border-rose-200 dark:border-rose-900/60 rounded-3xl p-6 sm:p-8 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="flex items-start gap-4">
-                <div className="p-3.5 bg-rose-500 text-white rounded-2xl shadow-md shadow-rose-500/20 shrink-0">
-                  <Heart className="w-7 h-7 fill-white/20" />
-                </div>
-                <div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-2xs font-bold bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 mb-2">
-                    <Sparkles className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                    <span>Gemeinnützige Software & Open-Source-Initiative</span>
-                  </div>
-                  <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                    Projekt & Weiterentwicklung unterstützen
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                    VereinsManager wurde entwickelt, um Vereinen, Vorständen und Ehrenamtlichen eine moderne, DSGVO-konforme und kostenfreie Verwaltungssoftware an die Hand zu geben. Ihre freiwillige finanzielle Unterstützung sichert die kontinuierliche Pflege und künftige Erweiterungen.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Main Content Grid: QR-Code Card + Info Card */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left: Liberapay QR Code Card (5 cols) */}
-            <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs flex flex-col items-center text-center space-y-5">
-              <div className="w-full flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-lg">
-                    <QrCode className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs font-bold text-slate-800 dark:text-white">
-                    Liberapay Spenden-QR-Code
-                  </span>
-                </div>
-                <span className="text-2xs font-semibold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                  Direkt & Sicher
-                </span>
-              </div>
-
-              {/* Embedded QR Code Image - Size matched to frame and Clickable with Zoom Preview */}
-              <div
-                onClick={() => setQrModalOpen(true)}
-                className="w-full max-w-[280px] sm:max-w-[320px] aspect-square bg-white rounded-2xl border-2 border-slate-200 dark:border-slate-700 shadow-sm relative group cursor-pointer overflow-hidden p-2 flex items-center justify-center transition-all duration-200 hover:border-blue-500 hover:shadow-md dark:bg-slate-900"
-                title="Klicken, um den QR-Code vergrößert anzuzeigen"
-              >
-                <img
-                  src={projectSupportQrUrl ?? undefined}
-                  alt="Liberapay QR Code zur finanziellen Projektunterstützung"
-                  className="w-full h-full object-contain rounded-xl select-none pointer-events-none"
-                />
-
-                {/* Hover Overlay Badge */}
-                <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-200 rounded-xl flex flex-col items-center justify-center gap-1.5 text-white">
-                  <div className="p-2.5 bg-white/20 backdrop-blur-md rounded-full shadow-md">
-                    <ZoomIn className="w-6 h-6 text-white" />
-                  </div>
-                  <span className="text-xs font-bold bg-slate-900/80 px-3 py-1 rounded-full shadow-xs">
-                    Klicken zum Vergrößern
-                  </span>
-                </div>
-              </div>
-
-              {/* Instructions */}
-              <div className="space-y-1.5">
-                <p className="text-xs font-bold text-slate-800 dark:text-white">
-                  Mit Smartphone scannen
-                </p>
-                <p className="text-2xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
-                  Öffnen Sie Ihre Smartphone-Kamera und richten Sie sie auf den QR-Code, um über Liberapay einen beliebigen Betrag zu spenden.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="w-full pt-3 flex flex-col sm:flex-row gap-2 border-t border-slate-100 dark:border-slate-800">
-                <a
-                  href={PROJECT_SUPPORT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Direkt zu Liberapay</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setQrModalOpen(true)}
-                  className="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  title="Vergrößern"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>Großansicht</span>
-                </button>
-                <a
-                  href={projectSupportQrUrl ?? undefined}
-                  download="liberapay-qr-code.png"
-                  onClick={e => {
-                    e.preventDefault();
-                    if (projectSupportQrUrl) void saveDataUrlAs(projectSupportQrUrl, 'liberapay-qr-code.png');
-                  }}
-                  className="p-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center cursor-pointer"
-                  title="QR-Code herunterladen"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-
-            {/* Right: Why support & Thank you (7 cols) */}
-            <div className="lg:col-span-7 space-y-6">
-              {/* General Project Support Highlights */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 rounded-xl border border-rose-100 dark:border-rose-800/60">
-                    <Coffee className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                      Wofür wird Ihre Unterstützung verwendet?
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Jeder Beitrag fließt direkt in den Erhalt und die Weiterentwicklung der Software:
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-                  <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 space-y-1.5">
-                    <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-xs">
-                      <CheckCheck className="w-4 h-4 shrink-0" />
-                      <span>Kontinuierliche Pflege</span>
-                    </div>
-                    <p className="text-2xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Laufende Wartung, technische Fehlerbehebungen und stetige Anpassungen an moderne Browser- und Systemstandards.
-                    </p>
-                  </div>
-
-                  <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 space-y-1.5">
-                    <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
-                      <Shield className="w-4 h-4 shrink-0" />
-                      <span>Datensicherheit & Stabilität</span>
-                    </div>
-                    <p className="text-2xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Strikter Schutz sensibler Vereinsdaten, zuverlässige Speicherkonzepte und Einhaltung moderner Sicherheitsstandards.
-                    </p>
-                  </div>
-
-                  <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 space-y-1.5">
-                    <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-xs">
-                      <Server className="w-4 h-4 shrink-0" />
-                      <span>Infrastruktur & Bereitstellung</span>
-                    </div>
-                    <p className="text-2xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Zuverlässige Bereitstellung, Vorlagen für Selbsthosting und praxisorientierte Dokumentationen für Administratoren.
-                    </p>
-                  </div>
-
-                  <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 space-y-1.5">
-                    <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-xs">
-                      <Heart className="w-4 h-4 shrink-0" />
-                      <span>Freier Zugang fürs Ehrenamt</span>
-                    </div>
-                    <p className="text-2xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Das Projekt dauerhaft unabhängig und ohne kommerzielle Abo-Barrieren für gemeinnützige Vereine zugänglich halten.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Thank You Box */}
-              <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-7 border border-slate-800 space-y-3 relative overflow-hidden">
-                <div className="absolute -right-8 -bottom-8 w-36 h-36 bg-rose-500/10 rounded-full blur-2xl pointer-events-none" />
-                <div className="flex items-center gap-2 text-rose-400 font-bold text-xs">
-                  <Heart className="w-4 h-4 fill-rose-400" />
-                  <span>Ein herzliches Dankeschön!</span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Ob 5 €, 15 € oder ein regelmäßiger Kaffeebeitrag: Jeder Beitrag stärkt die ehrenamtliche Arbeit und hilft dabei, Vereinsverwaltung für alle einfacher, schneller und verlässlicher zu gestalten.
-                </p>
-                <div className="pt-2 flex items-center gap-2 text-2xs text-slate-400 font-medium">
-                  <span>VereinsManager Entwicklerteam</span>
-                  <span>•</span>
-                  <span>Mit Engagement für das Vereinswesen</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ========================================================================= */}
       {/* TAB 6: BUGREPORTING & PROBLEM MELDEN                                      */}
       {/* ========================================================================= */}
@@ -3048,7 +2839,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <optgroup label="Systemeinstellungen">
                       <option value="Einstellungen: 1. Allgemeine Einstellungen">⚙️ Einstellungen: 1. Allgemeine Einstellungen & Design</option>
                       <option value="Einstellungen: 2. Vereinsstammdaten">🏛️ Einstellungen: 2. Vereinsstammdaten & Logo</option>
-                      <option value="Einstellungen: 3. Datensicherung & Import">💾 Einstellungen: 3. Datensicherung & Import</option>
+                      <option value="Einstellungen: 3. Finanzen">💶 Einstellungen: 3. Finanzen</option>
+                      <option value="Einstellungen: 4. Datensicherung & Import">💾 Einstellungen: 4. Datensicherung & Import</option>
                     </optgroup>
                     <optgroup label="Allgemein">
                       <option value="Design, Dark Mode & Druckansichten">🎨 Design, Dark Mode & Druckansichten</option>
@@ -3289,83 +3081,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Diese Angaben stehen im Text des Fehlerberichts (abschaltbar oben im Formular), um die Fehlerursache ohne langes Nachfragen direkt eingrenzen zu können.
                 </p>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* LIGHTBOX MODAL FOR QR CODE */}
-      {qrModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
-          onClick={() => setQrModalOpen(false)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl flex flex-col items-center text-center space-y-5 relative"
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Close Button */}
-            <button
-              type="button"
-              onClick={() => setQrModalOpen(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors cursor-pointer"
-              title="Schließen"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-2xs font-bold bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                <QrCode className="w-3.5 h-3.5" />
-                <span>Liberapay Spenden-QR-Code</span>
-              </div>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                Direkt mit dem Smartphone scannen
-              </h3>
-              <p className="text-2xs text-slate-500 dark:text-slate-400">
-                Richten Sie die Smartphone-Kamera auf das Bild, um zu Liberapay zu gelangen.
-              </p>
-            </div>
-
-            {/* High-Resolution Large QR Display */}
-            <div className="w-72 h-72 sm:w-80 sm:h-80 bg-white p-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 shadow-inner flex items-center justify-center dark:bg-slate-900">
-              <img
-                src={projectSupportQrUrl ?? undefined}
-                alt="Liberapay QR Code vergrößert"
-                className="w-full h-full object-contain rounded-xl select-none"
-              />
-            </div>
-
-            {/* Action Buttons */}
-            <div className="w-full flex flex-col sm:flex-row gap-3 pt-2">
-              <a
-                href={PROJECT_SUPPORT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Auf Liberapay öffnen</span>
-              </a>
-              <a
-                href={projectSupportQrUrl ?? undefined}
-                download="liberapay-qr-code.png"
-                  onClick={e => {
-                    e.preventDefault();
-                    if (projectSupportQrUrl) void saveDataUrlAs(projectSupportQrUrl, 'liberapay-qr-code.png');
-                  }}
-                className="py-3 px-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Herunterladen</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setQrModalOpen(false)}
-                className="py-3 px-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-              >
-                Schließen
-              </button>
             </div>
           </div>
         </div>

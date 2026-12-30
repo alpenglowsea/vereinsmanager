@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -130,16 +131,16 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
     var info by remember { mutableStateOf("") }
     var exportOpen by remember { mutableStateOf(false) }
 
-    val stats = remember(model.members, model.departments) { MemberList.stats(model.members, model.departments) }
+    val stats = remember(model.members, model.departments, model.statusListe) { MemberList.stats(model.members, model.departments, model.statusListe) }
     val vorgefiltert = remember(model.members, filter, sortKey, ascending) {
-        MemberList.sort(MemberList.filter(model.members, filter), sortKey, ascending)
+        MemberList.sort(MemberList.filter(model.members, filter, model.statusListe), sortKey, ascending, model.statusListe)
     }
     // Spaltenfilter wie am Desktop (Vorschlag „Filtern“, freigegeben 8.12.2026): je Feld, was die Liste zeigt.
-    val spaltenFelder = remember(model.arten) {
+    val spaltenFelder = remember(model.arten, model.statusListe) {
         listOf<de.vereinsmanager.core.filter.Feld<Member>>(
             de.vereinsmanager.core.filter.Feld.text("nummer", "Mitglieds-Nr.") { it.number },
             de.vereinsmanager.core.filter.Feld.text("name", "Name") { "${it.lastName}, ${it.firstName}" },
-            de.vereinsmanager.core.filter.Feld.text("status", "Status") { MemberLabels.STATUS[it.status] ?: it.status },
+            de.vereinsmanager.core.filter.Feld.text("status", "Status") { de.vereinsmanager.core.members.Mitgliedsstatus.name(model.statusListe, it) },
             de.vereinsmanager.core.filter.Feld.text("sparte", "Sparte") { it.department },
             de.vereinsmanager.core.filter.Feld.text("typ", "Mitgliedstyp") { Mitgliedsarten.name(model.arten, it.type) },
             de.vereinsmanager.core.filter.Feld.datum("eintritt", "Eintritt") { it.entryDate },
@@ -185,8 +186,8 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
                     val sc = MaterialTheme.colorScheme
                     val gleich = Modifier.weight(1f).fillMaxHeight()
                     StatKachel("Gesamt", "${stats.total}", "alle Mitglieder", sc.secondaryContainer, sc.onSecondaryContainer, gleich)
-                    StatKachel("Aktiv", "${stats.active}", "${stats.activePercent} %", sc.primaryContainer, sc.onPrimaryContainer, gleich)
-                    StatKachel("Passiv", "${stats.passive}", "${stats.passivePercent} %", sc.tertiaryContainer, sc.onTertiaryContainer, gleich)
+                    StatKachel(de.vereinsmanager.core.members.Mitgliedsstatus.nameVon(model.statusListe, "active"), "${stats.active}", "${stats.activePercent} %", sc.primaryContainer, sc.onPrimaryContainer, gleich)
+                    StatKachel(de.vereinsmanager.core.members.Mitgliedsstatus.nameVon(model.statusListe, "passive"), "${stats.passive}", "${stats.passivePercent} %", sc.tertiaryContainer, sc.onTertiaryContainer, gleich)
                 }
                 TextField(
                     filter.search, { filter = filter.copy(search = it) }, placeholder = { Text("Mitglied suchen …") },
@@ -200,7 +201,7 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterZuruecksetzen(model, "mitglieder")
                     SpaltenfilterKnopf(spaltenfilter)
-                    FilterMenu("Status", MemberLabels.STATUS, filter.status) { filter = filter.copy(status = it) }
+                    FilterMenu("Status", de.vereinsmanager.core.members.Mitgliedsstatus.auswahl(model.statusListe, filter.status), filter.status) { filter = filter.copy(status = it) }
                     FilterMenu("Sparte", deptOptions, filter.department) { filter = filter.copy(department = it) }
                     FilterMenu("Typ", Mitgliedsarten.filter(model.arten, model.members), filter.type) { filter = filter.copy(type = it) }
                     FilterMenu("Zahlart", MemberLabels.PAYMENT, filter.payment) { filter = filter.copy(payment = it) }
@@ -224,11 +225,11 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
                 KompaktKnopf("Löschen", { deleteOpen = true })
                 KompaktKnopf("CSV", {
                     val auswahl = model.members.filter { it.id in selected }
-                    exporter.csv("mitglieder_${auswahl.size}_ausgewaehlt.csv") { Export.mitgliederCsv(auswahl, model.arten) }
+                    exporter.csv("mitglieder_${auswahl.size}_ausgewaehlt.csv") { Export.mitgliederCsv(auswahl, model.arten, model.statusListe) }
                 })
                 KompaktKnopf("PDF", {
                     val auswahl = model.members.filter { it.id in selected }
-                    exporter.pdf("mitglieder_$heute.pdf") { Export.mitgliederPdf(auswahl, model.vereinsname(), LocalDate.now()) }
+                    exporter.pdf("mitglieder_$heute.pdf") { Export.mitgliederPdf(auswahl, model.vereinsname(), LocalDate.now(), statusListe = model.statusListe) }
                 })
             }
         }
@@ -238,7 +239,7 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
             itemsIndexed(shown, key = { _, m -> m.id }) { i, m ->
                 MemberRow(
-                    m, Mitgliedsarten.name(model.arten, m.type), nr = i, erste = i == 0, letzte = i == shown.lastIndex, selecting = selecting, checked = m.id in selected,
+                    m, Mitgliedsarten.name(model.arten, m.type), model.statusListe, nr = i, erste = i == 0, letzte = i == shown.lastIndex, selecting = selecting, checked = m.id in selected,
                     onLongClick = { if (m.id !in selected) selected = selected + m.id; info = "" },
                 ) {
                     if (selecting) {
@@ -259,14 +260,14 @@ fun MemberListScreen(model: AppModel, onOpen: (String) -> Unit, onNew: () -> Uni
                 TextButton({
                     exportOpen = false
                     val liste = shown
-                    exporter.csv("mitglieder_${Export.dateiname(model.vereinsname())}_$heute.csv") { Export.mitgliederCsv(liste, model.arten) }
+                    exporter.csv("mitglieder_${Export.dateiname(model.vereinsname())}_$heute.csv") { Export.mitgliederCsv(liste, model.arten, model.statusListe) }
                 }) { Text("CSV (Tabelle)") }
             },
             dismissButton = {
                 TextButton({
                     exportOpen = false
                     val liste = shown
-                    exporter.pdf("mitgliederliste_${Export.dateiname(model.vereinsname())}_$heute.pdf") { Export.mitgliederPdf(liste, model.vereinsname(), LocalDate.now()) }
+                    exporter.pdf("mitgliederliste_${Export.dateiname(model.vereinsname())}_$heute.pdf") { Export.mitgliederPdf(liste, model.vereinsname(), LocalDate.now(), statusListe = model.statusListe) }
                 }) { Text("PDF (Liste)") }
             },
         )
@@ -305,19 +306,19 @@ internal fun StatKachel(titel: String, zahl: String, unter: String?, flaeche: Co
     }
 }
 
-/** Das farbige Status-Schild (Aktiv, Passiv, Ruhend, Gekündigt) – in der Liste und in der Detailansicht gleich. */
+/** Das farbige Status-Schild: Name aus den Einstellungen, Farbe nach dem Verhalten – in der Liste und in der Detailansicht gleich. */
 @Composable
-internal fun StatusSchild(status: String) {
+internal fun StatusSchild(m: Member, liste: List<de.vereinsmanager.core.members.MitgliedsStatus>) {
     val s = MaterialTheme.colorScheme
-    val (flaeche, text) = when (status) {
+    val (flaeche, text) = when (m.status) {
         "active" -> s.primaryContainer to s.onPrimaryContainer
         "terminated", "suspended" -> s.errorContainer to s.onErrorContainer
         else -> s.secondaryContainer to s.onSecondaryContainer
     }
     Text(
-        MemberLabels.STATUS[status] ?: status, color = text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-        maxLines = 1, softWrap = false,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(flaeche).padding(horizontal = 10.dp, vertical = 5.dp),
+        de.vereinsmanager.core.members.Mitgliedsstatus.name(liste, m), color = text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = 130.dp).clip(RoundedCornerShape(10.dp)).background(flaeche).padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
 
@@ -348,7 +349,7 @@ internal fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MemberRow(m: Member, artName: String, nr: Int, erste: Boolean, letzte: Boolean, selecting: Boolean, checked: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun MemberRow(m: Member, artName: String, statusListe: List<de.vereinsmanager.core.members.MitgliedsStatus>, nr: Int, erste: Boolean, letzte: Boolean, selecting: Boolean, checked: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
     val s = MaterialTheme.colorScheme
     // Karten liegen dicht übereinander: nur die erste und die letzte haben große Rundungen oben bzw. unten.
     val form = RoundedCornerShape(topStart = if (erste) 28.dp else 10.dp, topEnd = if (erste) 28.dp else 10.dp, bottomStart = if (letzte) 28.dp else 10.dp, bottomEnd = if (letzte) 28.dp else 10.dp)
@@ -373,7 +374,7 @@ private fun MemberRow(m: Member, artName: String, nr: Int, erste: Boolean, letzt
                 val zahl = if (m.paymentMethod == "exempt") null else ZAHLART_KURZ[m.paymentMethod] ?: MemberLabels.PAYMENT[m.paymentMethod]
                 Text(fee + (zahl?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = s.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            StatusSchild(m.status)
+            StatusSchild(m, statusListe)
         }
     }
 }
@@ -431,7 +432,7 @@ private fun MemberDetailPage(
             Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusSchild(m.status)
+                    StatusSchild(m, model.statusListe)
                     Mitgliedsarten.name(model.arten, m.type).let { Text(it, style = MaterialTheme.typography.bodyMedium, color = sc.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }

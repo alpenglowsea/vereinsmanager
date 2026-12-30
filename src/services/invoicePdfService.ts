@@ -1,3 +1,5 @@
+import { unterschriftFuer } from '../utils/vorstandsUnterschriften';
+import { UNTERSCHRIFT_BLOCK, unterschriftBlock } from './unterschriftPdf';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
@@ -355,6 +357,13 @@ export const InvoicePdfService = {
         y += 4.2;
       }
       y += 4;
+    }
+
+    // Hinterlegte Unterschrift, wenn eine für Rechnungen festgelegt ist (30.12.2026)
+    const unterzeichner = unterschriftFuer(settings.boardMembers, 'invoice');
+    if (unterzeichner) {
+      platz(UNTERSCHRIFT_BLOCK);
+      y = unterschriftBlock(doc, unterzeichner, L, y) + 2;
     }
 
     // 8. Zahlungsbox mit GiroCode: direkt nach dem Inhalt, bei Platzmangel auf

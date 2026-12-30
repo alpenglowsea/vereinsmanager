@@ -70,7 +70,9 @@ object Export {
         "DSGVO-Einwilligung", "Notizen",
     )
 
-    private fun statusText(s: String) = when (s) { "active" -> "Aktiv"; "passive" -> "Passiv"; "terminated" -> "Gekündigt"; else -> "Ruhend" }
+    /** Name aus den Einstellungen; ein unbekannter gespeicherter Wert gilt im Export wie bisher als „Ruhend“. */
+    private fun statusText(m: Member, liste: List<de.vereinsmanager.core.members.MitgliedsStatus>) =
+        if (de.vereinsmanager.core.members.Mitgliedsstatus.istStandard(m.status)) de.vereinsmanager.core.members.Mitgliedsstatus.name(liste, m) else de.vereinsmanager.core.members.Mitgliedsstatus.nameVon(liste, "suspended")
 
     private fun periodeText(p: String) = when (p) {
         "monthly" -> "Monatlich"; "quarterly" -> "Vierteljährlich"; "half_yearly" -> "Halbjährlich"; "none" -> "Beitragsfrei"; else -> "Jährlich"
@@ -81,12 +83,12 @@ object Export {
     }
 
     /** [arten]: Mitgliedsarten aus den Einstellungen (seit 25.11.2026); daraus der Name der Art. */
-    fun mitgliederZeile(m: Member, arten: List<de.vereinsmanager.core.members.MitgliedsArt> = de.vereinsmanager.core.members.Mitgliedsarten.STANDARD): List<String> {
+    fun mitgliederZeile(m: Member, arten: List<de.vereinsmanager.core.members.MitgliedsArt> = de.vereinsmanager.core.members.Mitgliedsarten.STANDARD, statusListe: List<de.vereinsmanager.core.members.MitgliedsStatus> = de.vereinsmanager.core.members.Mitgliedsstatus.STANDARD): List<String> {
         val gender = when (m.gender) { "m" -> "Männlich"; "w" -> "Weiblich"; "d" -> "Divers"; else -> "Keine Angabe" }
         val consent = (m.raw["dataPrivacyConsent"] as? JsonPrimitive)?.content == "true"
         return listOf(
             m.number, m.lastName, m.firstName, gender, m.birthDate, m.street, m.houseNumber, m.zip, m.city, m.country,
-            m.phone, m.email, m.entryDate, m.exitDate, statusText(m.status), m.department, de.vereinsmanager.core.members.Mitgliedsarten.name(arten, m.type), fixed2(m.fee),
+            m.phone, m.email, m.entryDate, m.exitDate, statusText(m, statusListe), m.department, de.vereinsmanager.core.members.Mitgliedsarten.name(arten, m.type), fixed2(m.fee),
             periodeText(m.feePeriod), zahlartText(m.paymentMethod),
             Iban.gruppiert(sub(m.raw, "bankDetails", "iban")), sub(m.raw, "bankDetails", "bic"), sub(m.raw, "bankDetails", "bankName"),
             sub(m.raw, "bankDetails", "accountHolder"), sub(m.raw, "bankDetails", "mandateDate"), sub(m.raw, "bankDetails", "mandateReference"),
@@ -94,11 +96,10 @@ object Export {
         )
     }
 
-    fun mitgliederCsv(members: List<Member>, arten: List<de.vereinsmanager.core.members.MitgliedsArt> = de.vereinsmanager.core.members.Mitgliedsarten.STANDARD): String =
-        Csv.schreiben(MITGLIEDER_KOPF, members.map { mitgliederZeile(it, arten) })
+    fun mitgliederCsv(members: List<Member>, arten: List<de.vereinsmanager.core.members.MitgliedsArt> = de.vereinsmanager.core.members.Mitgliedsarten.STANDARD, statusListe: List<de.vereinsmanager.core.members.MitgliedsStatus> = de.vereinsmanager.core.members.Mitgliedsstatus.STANDARD): String =
+        Csv.schreiben(MITGLIEDER_KOPF, members.map { mitgliederZeile(it, arten, statusListe) })
 
-    fun mitgliederPdf(members: List<Member>, verein: String, heute: LocalDate, titel: String = "Mitgliederliste"): PdfTabelle {
-        fun status(s: String) = when (s) { "active" -> "Aktiv"; "passive" -> "Passiv"; "terminated" -> "Gekündigt"; else -> "Ruhend" }
+    fun mitgliederPdf(members: List<Member>, verein: String, heute: LocalDate, titel: String = "Mitgliederliste", statusListe: List<de.vereinsmanager.core.members.MitgliedsStatus> = de.vereinsmanager.core.members.Mitgliedsstatus.STANDARD): PdfTabelle {
         fun periode(p: String) = when (p) { "yearly" -> "J."; "none" -> "Frei"; "quarterly" -> "Q."; "half_yearly" -> "H."; else -> "M." }
         fun zahlung(p: String) = when (p) { "exempt" -> "Frei"; "sepa" -> "SEPA"; "transfer" -> "Überw."; else -> "Bar" }
         return PdfTabelle(
@@ -108,7 +109,7 @@ object Export {
             listOf('l', 'l', 'l', 'l', 'l', 'l', 'l', 'l', 'l', 'l'),
             members.map { m ->
                 listOf(
-                    m.number, "${m.lastName}, ${m.firstName}", m.department, status(m.status), m.phone.ifEmpty { "–" }, m.email.ifEmpty { "–" },
+                    m.number, "${m.lastName}, ${m.firstName}", m.department, statusText(m, statusListe), m.phone.ifEmpty { "–" }, m.email.ifEmpty { "–" },
                     "${m.zip} ${m.city}".trim(), if (m.entryDate.isEmpty()) "–" else datum(m.entryDate),
                     "${deZahl(m.fee)} € / ${if (m.paymentMethod == "exempt" || m.feePeriod == "none") "Frei" else periode(m.feePeriod)}", zahlung(m.paymentMethod),
                 )

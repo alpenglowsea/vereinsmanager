@@ -258,6 +258,12 @@ class AppModel(private val appContext: Context) {
     /** Mitgliedsarten aus den Einstellungen (seit 25.11.2026 bearbeitbar). */
     var arten by mutableStateOf(Mitgliedsarten.STANDARD)
         private set
+    /** Mitgliedschaftsstatus aus den Einstellungen (seit 30.12.2026 bearbeitbar). */
+    var statusListe by mutableStateOf(de.vereinsmanager.core.members.Mitgliedsstatus.STANDARD)
+        private set
+    /** Frühere Unterschrift ohne Namen, solange sie keinem Vorstandsmitglied zugeordnet ist. */
+    var unterschriftOhneNamen by mutableStateOf<Unterschrift?>(null)
+        private set
     /** Einmaliger Hinweis nach der Umstellung „Ehrenmitglied“ von Status auf Art; die Hauptseite zeigt ihn als Fenster. */
     var ehrenHinweis by mutableStateOf<String?>(null)
 
@@ -319,6 +325,8 @@ class AppModel(private val appContext: Context) {
         clubName = (settings?.get("clubName") as? JsonPrimitive)?.contentOrNull ?: ""
         departments = Sparten.lesen(settings)
         arten = Mitgliedsarten.lesen(settings)
+        statusListe = de.vereinsmanager.core.members.Mitgliedsstatus.lesen(settings)
+        unterschriftOhneNamen = de.vereinsmanager.core.settings.VorstandsUnterschriften.ohneNamen(settings)
         kontenrahmen = try { de.vereinsmanager.core.skr42.Kontenrahmen.wirksam(store) } catch (e: Exception) { de.vereinsmanager.core.skr42.Skr42.standard }
     }
 
@@ -460,7 +468,7 @@ class AppModel(private val appContext: Context) {
     /** Liest Mitglieder, Buchungen und Inventar – nicht im Hauptfaden aufrufen (die Einstellungen tun es im Hintergrund). */
     fun spartenVerwendungAlle(namen: List<String>): Map<String, SpartenVerwendung> = Sparten.verwendungAlle(store, namen)
 
-    // ---- Kontenrahmen (Einstellungen → Verein → Kontenrahmen; Anlegen auch aus dem Buchungsformular)
+    // ---- Kontenrahmen (Einstellungen → Finanzen → Kontenrahmen; Anlegen auch aus dem Buchungsformular)
     fun nummernkreisAnlegen(code: String, name: String, typ: String, ust: Int, done: (de.vereinsmanager.core.skr42.Skr42Main?, String?) -> Unit) =
         hintergrund({ de.vereinsmanager.core.skr42.Kontenrahmen.neuerNummernkreis(store, code, name, typ, ust = ust) }, done)
 
@@ -964,12 +972,19 @@ class AppModel(private val appContext: Context) {
 
     // ---- Einstellungen und Beitragslauf ----
 
-    /** Speichert Vereinsdaten und, wenn [vorstand] nicht null ist, auch die Vorstandsliste (beides oder nichts). */
-    fun vereinSpeichern(form: VereinsForm, vorstand: List<Vorstandsmitglied>? = null, done: (String?) -> Unit) =
+    /**
+     * Speichert Vereinsdaten und, wenn nicht null, auch Vorstand (mit Unterschriften) und Mitgliedschaftsstatus – alles oder nichts.
+     * [ohneNamenBehalten]: siehe [Vorstand.speichern]. [statusUmzuege]: beim Löschen eines Status vorgemerkt (von → nach).
+     */
+    fun vereinSpeichern(
+        form: VereinsForm, vorstand: List<Vorstandsmitglied>? = null, ohneNamenBehalten: Boolean = true,
+        status: List<de.vereinsmanager.core.members.MitgliedsStatus>? = null, statusUmzuege: Map<String, String> = emptyMap(), done: (String?) -> Unit,
+    ) =
         hintergrund({
             store.transaction {
                 Vereinsdaten.speichern(store, form)
-                if (vorstand != null) Vorstand.speichern(store, vorstand)
+                if (vorstand != null) Vorstand.speichern(store, vorstand, ohneNamenBehalten = ohneNamenBehalten)
+                if (status != null) de.vereinsmanager.core.members.Mitgliedsstatus.speichern(store, status, statusUmzuege)
             }
         }) { _, f -> done(f) }
 
@@ -1012,9 +1027,6 @@ class AppModel(private val appContext: Context) {
         dashboard = a
         hintergrund({ de.vereinsmanager.core.dashboard.Dashboard.speichern(store, a) }) { _, f -> done(f) }
     }
-
-    fun unterschriftSpeichern(u: Unterschrift?, done: (String?) -> Unit) =
-        hintergrund({ Unterschriften.speichern(store, u) }) { _, f -> done(f) }
 
     fun spendeLoeschen(id: String, buchungMit: Boolean, done: (String?) -> Unit) =
         hintergrund({ Spenden.loeschen(store, dateien, id, buchungMit) }) { _, f -> done(f) }
@@ -1105,7 +1117,10 @@ class AppModel(private val appContext: Context) {
         val verein = Vereinsdaten.lesen(store)
         val bp = v0.hatBriefpapier; val oben = v0.randOben.toDouble()
         val seiten = when (art) {
-            SitzungsPdf.EINLADUNG -> SitzungsLayout.einladung(s, verein, PdfWriter.mass, bp, oben)
+            SitzungsPdf.EINLADUNG -> SitzungsLayout.einladung(
+                s, verein, PdfWriter.mass, bp, oben,
+                de.vereinsmanager.core.settings.VorstandsUnterschriften.fuer(Vorstand.lesen(store), de.vereinsmanager.core.settings.VorstandsUnterschriften.EINLADUNG),
+            )
             SitzungsPdf.PROTOKOLL -> SitzungsLayout.protokoll(s, verein, PdfWriter.mass, mitUnterschriften, bp, oben)
             SitzungsPdf.AUSZUG -> SitzungsLayout.auszug(s, verein, PdfWriter.mass, mitUnterschriften, bp, oben)
         }
@@ -1201,7 +1216,10 @@ class AppModel(private val appContext: Context) {
     }
 
     private fun rechnungsPdfBytes(r: Rechnung, a: Absender, v: Vorlage): ByteArray {
-        val seiten = RechnungsLayout.bauen(r, a, v, PdfWriter.mass)
+        val seiten = RechnungsLayout.bauen(
+            r, a, v, PdfWriter.mass,
+            de.vereinsmanager.core.settings.VorstandsUnterschriften.fuer(Vorstand.lesen(store), de.vereinsmanager.core.settings.VorstandsUnterschriften.RECHNUNG),
+        )
         val bild = briefpapierBild(v)
         return try {
             java.io.ByteArrayOutputStream().also { PdfWriter.rechnung(seiten, bild, it) }.toByteArray()

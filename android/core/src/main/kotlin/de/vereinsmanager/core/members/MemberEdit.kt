@@ -61,6 +61,8 @@ data class MemberForm(
     val mandateSequenceType: String = "RCUR",
     val notes: String = "",
     val dataPrivacyConsent: Boolean = true,
+    /** Eigener Status aus den Einstellungen; leer bei den vier Standardstatus ([Mitgliedsstatus]). */
+    val statusId: String = "",
 ) {
     /** Beitrag als Zahl; Komma oder Punkt als Trenner. Unlesbares zählt als 0 (wie am Desktop). */
     val feeValue: BigDecimal get() = MemberRules.parseFee(fee)
@@ -82,20 +84,26 @@ object MemberRules {
 
     private fun feeFree(f: MemberForm) = f.copy(fee = "0", feePeriod = "none", paymentMethod = "exempt")
 
-    /** [arten]: Mitgliedsarten aus den Einstellungen (seit 25.11.2026); beim Wiedereintritt gilt die erste. */
-    fun setStatus(f: MemberForm, status: String, today: LocalDate, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD): MemberForm =
-        if (status == "terminated") {
-            feeFree(f).copy(status = status, type = "ausgetreten", exitDate = f.exitDate.ifEmpty { today.toString() })
+    /** [kennung]: Status aus der Liste der Einstellungen. [arten]: Mitgliedsarten; beim Wiedereintritt gilt die erste. */
+    fun setStatus(
+        f: MemberForm, kennung: String, today: LocalDate, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD,
+        statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD,
+    ): MemberForm {
+        val (status, statusId) = Mitgliedsstatus.felder(statusListe, kennung)
+        return if (status == "terminated") {
+            feeFree(f).copy(status = status, statusId = statusId, type = "ausgetreten", exitDate = f.exitDate.ifEmpty { today.toString() })
         } else {
-            f.copy(status = status, type = if (Mitgliedsarten.istAustritt(f.type)) Mitgliedsarten.standard(arten) else f.type)
+            f.copy(status = status, statusId = statusId, type = if (Mitgliedsarten.istAustritt(f.type)) Mitgliedsarten.standard(arten) else f.type)
         }
+    }
 
     /** Eine beitragsfreie Art (bisher fest: Ehrenmitglied) setzt Beitrag 0, keine Zahlweise, beitragsfrei. */
     fun setType(f: MemberForm, type: String, today: LocalDate, arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD): MemberForm = when {
         Mitgliedsarten.istAustritt(type) ->
-            feeFree(f).copy(type = type, status = "terminated", exitDate = f.exitDate.ifEmpty { today.toString() })
+            feeFree(f).copy(type = type, status = "terminated", statusId = if (f.status == "terminated") f.statusId else "", exitDate = f.exitDate.ifEmpty { today.toString() })
         Mitgliedsarten.beitragsfrei(arten, type) -> feeFree(f).copy(type = type)
-        else -> f.copy(type = type, status = if (f.status == "terminated") "active" else f.status)
+        f.status == "terminated" -> f.copy(type = type, status = "active", statusId = "")
+        else -> f.copy(type = type)
     }
 
     /**
@@ -184,7 +192,7 @@ object MemberRules {
                 guardianPhone = r("guardianPhone"), guardianEmail = r("guardianEmail"),
                 street = m.street, houseNumber = m.houseNumber, zip = m.zip, city = m.city,
                 country = m.country, phone = m.phone, email = m.email,
-                entryDate = m.entryDate, exitDate = m.exitDate, status = m.status, department = m.department,
+                entryDate = m.entryDate, exitDate = m.exitDate, status = m.status, statusId = m.statusId, department = m.department,
                 type = m.type, fee = formatFee(feeRaw), feePeriod = m.feePeriod.ifEmpty { "yearly" },
                 paymentMethod = m.paymentMethod.ifEmpty { "sepa" },
                 iban = b("iban"), bic = b("bic"), bankName = b("bankName"), accountHolder = b("accountHolder"),
@@ -309,7 +317,8 @@ object MemberDocument {
             "updatedAt" to s(stamp),
         )
         // Reihenfolge: bisherige Felder zuerst (unverändert eingeordnet), neue hinten.
-        return JsonObject((base ?: JsonObject(emptyMap())) + fields)
+        val eigen = if (f.statusId.isEmpty()) emptyMap() else mapOf("statusId" to s(f.statusId))
+        return JsonObject((base ?: JsonObject(emptyMap())) - "statusId" + fields + eigen)
     }
 }
 
@@ -435,6 +444,10 @@ object MemberAudit {
     fun mitgliedsart(m: JsonObject, now: ZonedDateTime, summary: String, alt: String, neu: String) =
         eintrag(m, now, "update", summary, listOf(aenderung("membershipType", "Mitgliedschaftstyp", JsonPrimitive(alt), JsonPrimitive(neu))))
 
+    /** Wie [mitgliedsart], für einen gelöschten oder wiederhergestellten Mitgliedschaftsstatus. */
+    fun mitgliedsstatus(m: JsonObject, now: ZonedDateTime, summary: String, alt: String, neu: String) =
+        eintrag(m, now, "update", summary, listOf(aenderung("status", "Mitgliedsstatus", JsonPrimitive(alt), JsonPrimitive(neu))))
+
     /** Eintrag für eine Materialausgabe, -rückgabe usw.; [aenderungen] sind (Bezeichnung, alt, neu). */
     fun material(m: JsonObject, now: ZonedDateTime, summary: String, aenderungen: List<Triple<String, String, String>> = emptyList()) =
         eintrag(
@@ -459,10 +472,16 @@ object MemberAudit {
      */
     fun geaendert(
         alt: JsonObject, neu: JsonObject, now: ZonedDateTime = ZonedDateTime.now(), sammel: Boolean = false,
-        arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD,
+        arten: List<MitgliedsArt> = Mitgliedsarten.STANDARD, statusListe: List<MitgliedsStatus> = Mitgliedsstatus.STANDARD,
     ): JsonObject? {
         val changes = ArrayList<JsonObject>()
         for ((k, label) in FELDER) {
+            if (k == "status") {
+                val a = Mitgliedsstatus.kennung(statusListe, alt)
+                val n = Mitgliedsstatus.kennung(statusListe, neu)
+                if (a != n) changes.add(aenderung(k, label, JsonPrimitive(Mitgliedsstatus.nameVon(statusListe, a)), JsonPrimitive(Mitgliedsstatus.nameVon(statusListe, n))))
+                continue
+            }
             if (!gleich(alt[k], neu[k])) changes.add(aenderung(k, label, anzeige(k, alt[k], arten), anzeige(k, neu[k], arten)))
         }
         if (sammel && !gleich(alt["dataPrivacyConsent"] ?: JsonPrimitive(true), neu["dataPrivacyConsent"] ?: JsonPrimitive(true))) {
